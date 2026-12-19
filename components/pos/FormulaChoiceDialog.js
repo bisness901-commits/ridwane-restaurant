@@ -5,7 +5,7 @@ import { supabaseBrowser } from '@/lib/supabase/browser'
 import Icon from '@/components/Icon'
 import { Dialog } from './OrdersTab'
 
-const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
+const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/|\/produits\/|\/brand\/)/i.test(u) ? u : '')
 
 /**
  * Choix d'une formule (ex. Pause café) : une étape par groupe (café puis

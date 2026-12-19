@@ -10,7 +10,7 @@ import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { enqueue, startAutoSync, newClientRef } from '@/lib/offline/outbox'
 
-const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
+const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/|\/produits\/|\/brand\/)/i.test(u) ? u : '')
 const TABLE_KEY = 'cc_table'
 
 function normalizeOrder(x, label) {
@@ -399,6 +399,58 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           </div>
         </section>
         
+        <section aria-label="Notre menu" className="mb-5">
+          <h3 className="serif mb-3 text-xl font-bold">Notre menu</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <article className="card p-4" style={{ border: '1px solid var(--gold)' }}>
+              <div className="flex items-baseline justify-between gap-2">
+                <h4 className="serif text-lg font-bold">Menu Basic — petit déjeuner</h4>
+                <span className="gt text-lg font-bold">180 MRU</span>
+              </div>
+              <p className="mut mt-2 text-sm leading-relaxed">
+                Café au choix, crêpe chocolat, jus d&apos;orange ou Zrig, pain chocolat,
+                croissant, pain normal, omelette, miel, petit beurre, petit confiture.
+              </p>
+            </article>
+            <article className="card p-4" style={{ border: '1px solid var(--gold)' }}>
+              <div className="flex items-baseline justify-between gap-2">
+                <h4 className="serif text-lg font-bold">Menu Premium — grand petit déjeuner complet</h4>
+                <span className="gt text-lg font-bold">350 MRU</span>
+              </div>
+              <p className="mut mt-2 text-sm leading-relaxed">
+                Café au choix, croissant, pain au chocolat, pain raisin, pain normal,
+                jus au choix (orange, avocat, mangue, banane, zrig), omelette au choix,
+                fondant au chocolat, crêpe au choix, datte, miel, petit confiture,
+                petit beurre, yaourt, salade de fruit, oeuf.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section aria-label="Nos produits" className="mb-5">
+          <h3 className="serif mb-3 text-xl font-bold">Nos produits</h3>
+          {[
+            ['Boissons chaudes', [['Café au choix', 'cafe']]],
+            ['Jus', [['Jus au choix (orange, avocat, mangue, banane, zrig)', 'jus']]],
+            ['Viennoiseries & Pains', [['Croissant', 'croissant'], ['Pain au chocolat', 'pain-chocolat'], ['Pain raisin', 'pain-raisin'], ['Pain normal', 'pain-normal']]],
+            ['Plats', [['Omelette au choix', 'omelette'], ['Œuf', 'oeuf'], ['Crêpe au choix', 'crepe'], ['Fondant au chocolat', 'fondant']]],
+            ['Douceurs & Accompagnements', [['Datte', 'datte'], ['Miel', 'miel'], ['Petit confiture', 'confiture'], ['Petit beurre', 'beurre'], ['Yaourt', 'yaourt'], ['Salade de fruit', 'salade-fruit']]],
+          ].map(([cat, items]) => (
+            <div key={cat} className="mb-4">
+              <h4 className="serif mb-2 font-bold">{cat}</h4>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {items.map(([name, img]) => (
+                  <article key={name} className="card overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/produits/${img}.webp`} alt={name} loading="lazy" className="h-32 w-full object-cover" />
+                    <div className="p-2 text-sm font-bold leading-tight">{name}</div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+
         {specHasDishes && (
         <section className="spec" id="specialites" aria-label="Nos spécialités">
           <img className="spec-beans l" src="/brand/beans.webp" alt="" aria-hidden="true" /><img className="spec-beans r" src="/brand/beans.webp" alt="" aria-hidden="true" />

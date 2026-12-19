@@ -321,7 +321,7 @@ input:focus-visible {
 .brand-banner{display:flex;justify-content:center;overflow:hidden;margin-bottom:1.25rem;border:1px solid var(--edge);border-radius:1rem;background:var(--bg);}
 .brand-banner img{display:block;width:100%;max-width:680px;height:auto;object-fit:contain;}
 
-.hero{position:relative;display:block;min-height:320px;margin:0 calc(50% - 50vw) 1.25rem;padding:2rem max(1.25rem,calc(50vw - 35rem)) 2.2rem;border:0;border-radius:0;overflow:hidden;background:linear-gradient(90deg,rgba(0,32,29,.90) 0%,rgba(0,32,29,.66) 46%,rgba(0,32,29,.32) 75%,rgba(0,32,29,.40)),url(/brand/hero-photo.webp) center 62%/cover no-repeat #00201b}
+.hero{position:relative;display:block;min-height:320px;margin:0 calc(50% - 50vw) 1.25rem;padding:2rem max(1.25rem,calc(50vw - 35rem)) 2.2rem;border:0;border-radius:0;overflow:hidden;background:radial-gradient(ellipse at 85% 20%,rgba(217,180,63,.28),transparent 55%),linear-gradient(120deg,#062b22 0%,#0a3d2e 55%,#062b22 100%)}
 .hero-text{position:relative;max-width:36rem}
 .hero-over{font-size:.72rem;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#ECD142}
 .hero-script{margin-top:1.1rem;font-family:'Segoe Script','Bradley Hand','Snell Roundhand',cursive;font-size:1.25rem;color:#ECD142;transform:rotate(-2deg)}

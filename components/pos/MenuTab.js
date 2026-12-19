@@ -9,7 +9,7 @@ import { usePos } from './PosProvider'
 import MenuScan from './MenuScan'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
-const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
+const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/|\/produits\/|\/brand\/)/i.test(u) ? u : '')
 
 const EMPTY = { id: '', name: '', desc: '', cat: CATEGORIES[0].slug, price: '', img: '' }
 
