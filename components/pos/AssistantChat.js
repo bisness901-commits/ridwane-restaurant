@@ -264,7 +264,7 @@ export default function AssistantChat({ onNavigate }) {
                       className="btn sm"
                       onClick={() => { setOpen(false); onNavigate && onNavigate(m.goto) }}
                     >
-                      Voir {({ kstock: 'le stock cuisine', stock: 'le stock', menu: 'le menu', orders: 'les commandes', paylist: 'la liste de paiement', stats: 'les statistiques', inventory: 'l’inventaire', hist: 'l’historique', new: 'la nouvelle commande', kds: 'l’écran cuisine', closing: 'la clôture', credit: 'le crédit', salle3d: 'la salle 3D', recipes: 'les fiches techniques', accounting: 'la comptabilité', qr: 'les QR des tables', delivery: 'les livreurs' })[m.goto] || 'le menu'} →
+                      Voir {({ kstock: 'le stock cuisine', stock: 'le stock', menu: 'le menu', orders: 'les commandes', paylist: 'la liste de paiement', stats: 'les statistiques', inventory: 'l’inventaire', hist: 'l’historique', new: 'la nouvelle commande', kds: 'l’écran cuisine', closing: 'la clôture', salle3d: 'la salle 3D', recipes: 'les fiches techniques', accounting: 'la comptabilité', qr: 'les QR des tables', delivery: 'les livreurs' })[m.goto] || 'le menu'} →
                     </button>
                   </div>
                 )}

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import Icon from '@/components/Icon'
 import GlassNav from '@/components/GlassNav'
 import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can } from '@/lib/config'
-import { isCreditTable } from '@/lib/orders'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import NewOrderTab from './NewOrderTab'
@@ -20,7 +19,6 @@ import StockTab from './StockTab'
 import KitchenStockTab from './KitchenStockTab'
 import InventoryTab from './InventoryTab'
 import FloorPlan3D from './FloorPlan3D'
-import CreditTab from './CreditTab'
 import DeliveryTab from './DeliveryTab'
 import ClosingTab from './ClosingTab'
 import AccountingTab from './AccountingTab'
@@ -28,7 +26,7 @@ import RecipesTab from './RecipesTab'
 import SyncBadge from './SyncBadge'
 import { snapshotAge } from '@/lib/offline/cache'
 
-const ICONS = { new: 'plate', orders: 'chef', paylist: 'chart', kds: 'flame', hist: 'clock', stats: 'chart', menu: 'box', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', salle3d: 'box', credit: 'clock', delivery: 'chef', closing: 'chart', accounting: 'chart', recipes: 'box' }
+const ICONS = { new: 'plate', orders: 'chef', paylist: 'chart', kds: 'flame', hist: 'clock', stats: 'chart', menu: 'box', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', salle3d: 'box', delivery: 'chef', closing: 'chart', accounting: 'chart', recipes: 'box' }
 
 // Mode d'affichage : Auto suit la largeur de l'écran ; Téléphone /
 // Tablette / Grand écran forcent la mise en page, quel que soit l'écran
@@ -60,10 +58,8 @@ export default function PosApp({ onBackToMenu }) {
   // reste appliqué, on ne peut plus le changer depuis l'écran.
   const openCount = orders.filter(o => !o.closed && o.st !== 'Annulé').length
   // Produits non payés des commandes en cours (compteur de l'onglet Liste paiement).
-  // Les commandes à crédit (Moc, Vh, Br) ne comptent pas : elles se paient
-  // dans l'onglet Crédit, en fin de mois.
   const payLinesCount = orders
-    .filter(o => !o.closed && o.st !== 'Annulé' && !isCreditTable(tables, o.tableCode))
+    .filter(o => !o.closed && o.st !== 'Annulé')
     .reduce((n, o) => n + (o.items || []).reduce((a, i) => a + Math.max(0, i.qty - (i.paidQty || 0)), 0), 0)
 
   const onlineOrders = orders.filter(o => o.channel === 'online' && !o.closed)
@@ -234,7 +230,6 @@ export default function PosApp({ onBackToMenu }) {
         {tab === 'inventory' && can(staff?.role, 'm') && <InventoryTab />}
         {tab === 'qr' && can(staff?.role, 'a') && <QrTab />}
         {tab === 'salle3d' && can(staff?.role, 'm') && <FloorPlan3D />}
-        {tab === 'credit' && can(staff?.role, 'm') && <CreditTab />}
         {tab === 'delivery' && can(staff?.role, 'm') && <DeliveryTab />}
         {tab === 'closing' && can(staff?.role, 'm') && <ClosingTab ownerPhone="" />}
         {tab === 'accounting' && can(staff?.role, 'a') && <AccountingTab />}

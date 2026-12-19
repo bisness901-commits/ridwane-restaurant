@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import { BRAND, M, dt, hm, ticketNo } from '@/lib/config'
-import { isCreditTable } from '@/lib/orders'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import { OrderLines, Dialog } from './OrdersTab'
@@ -57,19 +56,14 @@ export default function HistoryTab() {
       .filter(o => !todayOnly || new Date(o.t).toDateString() === today)
     const m = new Map()
     const entry = name => {
-      if (!m.has(name)) m.set(name, { name, tickets: 0, commande: 0, reste: 0, encaisse: 0, credit: 0 })
+      if (!m.has(name)) m.set(name, { name, tickets: 0, commande: 0, reste: 0, encaisse: 0 })
       return m.get(name)
     }
     for (const o of base) {
       const e = entry(byName(o))
       e.tickets += 1
       e.commande += o.subtotal
-      // Commande à crédit (Moc, Vh, Br — SQL 22) : le montant ne s'ajoute
-      // PAS au « reste à payer » de la serveuse — il part sur le crédit du
-      // client (onglet Crédit, fin du mois). Il reste dans « commandé »
-      // (c'est une vente), et s'affiche à part sur sa carte.
-      if (isCreditTable(tables, o.tableCode)) e.credit += o.subtotal
-      else e.reste += Math.max(0, o.subtotal - (o.paid || 0))
+      e.reste += Math.max(0, o.subtotal - (o.paid || 0))
     }
     for (const o of base) {
       for (const p of o.pays) {
@@ -123,11 +117,6 @@ export default function HistoryTab() {
             <div className="text-sm">
               Reste à payer sur ses tickets : <b className={s.reste > 0 ? 'text-red-400' : 'gt'}>{M(s.reste)}</b>
             </div>
-            {s.credit > 0 && (
-              <div className="text-sm">
-                Sur crédit (clients du mois) : <b className="text-amber-300">{M(s.credit)}</b>
-              </div>
-            )}
           </button>
         ))}
       </div>

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import { M, OP_LABEL, PAY_METHODS, TAKEAWAY_PRICE, dt, effUnitPrice, isTakeawayNote, rest } from '@/lib/config'
-import { isCreditTable } from '@/lib/orders'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
@@ -42,9 +41,7 @@ export default function StatsTab() {
     // en cash, donc elles sortent du tiroir (Eod, 29/11).
     const cashGross = pays.filter(p => p.op === 'Espèces').reduce((a, p) => a + p.amt, 0)
     const cash = cashGross - totalExp
-    // « Reste à encaisser » : les commandes à crédit (Moc, Vh, Br — SQL 22)
-    // ne comptent pas — elles se paient dans l'onglet Crédit, en fin de mois.
-    const due = orders.reduce((a, o) => a + (isCreditTable(tables, o.tableCode) ? 0 : rest(o)), 0)
+    const due = orders.reduce((a, o) => a + rest(o), 0)
     const today = new Date().toDateString()
     const todayCount = orders.filter(o => new Date(o.t).toDateString() === today).length
     const closedCount = orders.filter(o => o.closed).length
@@ -232,12 +229,12 @@ export default function StatsTab() {
       toast('Aucune commande ' + (period === 'matin' ? 'le matin' : 'le soir') + ' ce jour-là.', 'error')
       return
     }
-    // Table libre : aucune commande ouverte dessus, jamais une table à crédit.
+    // Table libre : aucune commande ouverte dessus, .
     const openSet = new Set(orders.filter(o => !o.closed).map(o => o.tableCode))
     const preferred = ['S3', 'S4', 'S5', 'S7', 'S8', 'S6', 'C1', 'Z1T2', 'Z1T3', 'Z1T4', 'Z2T1', 'Z2T2', 'Z2T3', 'Z2T4', 'Z2T5', 'Z2T6', 'Z3T1', 'Z3T2', 'Z3T3', 'Z3T4']
-    let table = preferred.find(c => !openSet.has(c) && !isCreditTable(tables, c))
+    let table = preferred.find(c => !openSet.has(c))
     if (!table) {
-      const cand = (tables || []).filter(t => t.code && !openSet.has(t.code) && !isCreditTable(tables, t.code))
+      const cand = (tables || []).filter(t => t.code && !openSet.has(t.code))
       table = cand[0]?.code
     }
     if (!table) {

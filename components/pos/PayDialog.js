@@ -9,11 +9,7 @@ import { Dialog } from './OrdersTab'
 
 const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
 
-// Moyens acceptés sur une ligne de paiement. « Crédit » n'est pas un moyen
-// d'encaissement : il met le montant sur le compte du client (onglet Crédit)
-// via la prop onCredit ; sans elle, la ligne Crédit est refusée avec un
-// message qui renvoie vers l'onglet Crédit.
-const LINE_METHODS = [...PAY_METHODS, 'Crédit']
+const LINE_METHODS = PAY_METHODS
 
 const newLine = (method, amount) => ({ method, amount: String(amount ?? ''), phone: '' })
 
@@ -31,14 +27,9 @@ const unpaidOf = i => Math.max(0, i.qty - (i.paidQty || 0))
  * « Tout » sélectionne tout d'un coup si on veut payer toute la
  * commande. Le reste (produits non sélectionnés) reste ouvert sur la
  * commande : chacun paie ses produits séparément.
- * Validation : la somme des lignes doit être exactement égale au montant
- * des produits sélectionnés (tolérance 0,01 MRU). Les lignes non-crédit
- * sont encaissées par payItems (fonction staff_pay_items, qui marque les
- * quantités payées et refuse tout dépassement) ; les lignes Crédit
- * passent par onCredit(order, amount) si le parent la fournit (sinon
- * toast + renvoi vers l'onglet Crédit).
+ * Validation : la somme des lignes doit égaler le montant sélectionné.
  */
-export default function PayDialog({ order, onClose, onCredit }) {
+export default function PayDialog({ order, onClose }) {
   const { payItems, menu } = usePos()
   const remaining = rest(order)
 
@@ -122,15 +113,13 @@ export default function PayDialog({ order, onClose, onCredit }) {
   // besoin de descendre cliquer « Valider le paiement ». Le paiement
   // partagé (plusieurs moyens) n'est pas concerné : tant qu'il y a
   // plusieurs lignes ou que le montant n'est pas couvert, on ne valide
-  // pas tout seul — c'est « Valider le paiement » qui conclut. « Crédit »
-  // ne valide jamais tout seul (il passe par l'onglet Crédit).
   // Le paiement ne dépend PAS du statut cuisine : une commande « Attente »
   // (pas encore prête) se paie comme une commande « Prêt » — la base
   // n'interdit que les commandes annulées (Eod, 26/11).
   const chooseMethod = (i, m) => {
     const next = lines.map((l, j) => (j === i ? { ...l, method: m } : l))
     setLines(next)
-    if (next.length === 1 && m !== 'Crédit') {
+    if (next.length === 1) {
       const total = next.reduce((a, l) => a + (Number(l.amount) || 0), 0)
       const leftAfter = Math.round((toPay - total) * 100) / 100
       if (toPay > 0 && total > 0 && Math.abs(leftAfter) < 0.011) submit(next)
@@ -158,29 +147,12 @@ export default function PayDialog({ order, onClose, onCredit }) {
         'error'
       )
     }
-    if (clean.some(l => l.method === 'Crédit') && !onCredit) {
-      return toast('Paiement à crédit : utilisez l’onglet Crédit (le montant sera mis sur le compte du client).', 'error')
-    }
     setBusy(true)
     try {
       const items = (order.items || [])
         .filter(i => (sel[i.id] || 0) > 0)
         .map(i => ({ id: i.id, qty: sel[i.id], takeaway: !!tw[i.id] }))
-      if (clean.some(l => l.method === 'Crédit')) {
-        // Crédit + autres moyens : on encaisse d'abord le crédit via
-        // onCredit, puis le reste par produit. (Ici onCredit n'existe pas
-        // dans l'onglet Commandes : le cas est déjà refusé plus haut.)
-        for (const l of clean.filter(l => l.method === 'Crédit')) {
-          try {
-            await onCredit(order, Number(l.amount))
-          } catch (e) {
-            toast(e.message || 'Mise sur crédit refusée', 'error')
-            return
-          }
-        }
-      }
       const restLines = clean
-        .filter(l => l.method !== 'Crédit')
         .map(l => ({ method: l.method, amount: Number(l.amount), phone: l.method === 'Espèces' ? null : l.phone.trim() || null }))
       if (restLines.length) {
         const ok = await payItems(order.id, items, restLines)
@@ -333,7 +305,7 @@ export default function PayDialog({ order, onClose, onCredit }) {
             {lines.length > 1 && (
               <button className="btn sm red w-full" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label="Retirer cette ligne">× Retirer cette ligne</button>
             )}
-            {l.method !== 'Espèces' && l.method !== 'Crédit' && (
+            {l.method !== 'Espèces' && (
               <input
                 className="inp"
                 inputMode="tel"

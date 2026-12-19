@@ -131,7 +131,6 @@ function resolveTables(tables, stored) {
       label: t.label || t.code,
       seats: Number(t.seats ?? 4),
       is_active: t.is_active !== false,
-      credit_customer_id: t.credit_customer_id || null,
       x: Number(t.pos_x ?? s.x ?? d.x),
       z: Number(t.pos_z ?? s.z ?? d.z),
       zone: t.zone || s.zone || zoneOf(t.code)
@@ -172,9 +171,8 @@ export default function FloorPlan3D({ tables: tablesProp, orders: ordersProp, st
   }, [])
 
   const planTables = useMemo(() => {
-    // Les « tables » à crédit (Moc, Vh, Br — liées à un client, SQL 22)
     // ne sont pas des tables de la salle : elles n'apparaissent pas sur le plan.
-    const base = resolveTables(tables, stored || {}).filter(x => !x.credit_customer_id)
+    const base = resolveTables(tables, stored || {})
     const known = new Set(base.map(x => x.code))
     const merged = [...base, ...localTables.filter(x => !known.has(x.code))]
     if (!positions) return merged

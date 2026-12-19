@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import GlassNav from '@/components/GlassNav'
 import { CATEGORIES, M, OP_LABEL, ST_NEXT, TAKEAWAY_CHOICE_IDS, TAKEAWAY_PRICE, can, dt, effUnitPrice, formulaForDish, hm, hmDay, isTakeawayNote, ticketNo, tot, paid, rest } from '@/lib/config'
-import { isCreditTable } from '@/lib/orders'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
@@ -361,9 +360,6 @@ export default function OrdersTab() {
       <div className="pos-cards-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {open.length ? open.map(o => {
           const r = rest(o)
-          // Commande d'un client mensuel (SQL 22 : Moc, Vh, Br) : elle part
-          // directement sur son crédit et ne se paie pas à la caisse.
-          const credit = isCreditTable(tables, o.tableCode)
           const nextLabel = ST_NEXT[Math.min(ST_NEXT.indexOf(o.st) + 1, 2)]
           return (
             <article key={o.id} className="card space-y-1 p-3 text-sm">
@@ -380,9 +376,9 @@ export default function OrdersTab() {
                 <span>Total</span>
                 <span className="gt">{M(o.subtotal)}</span>
               </div>
-              <div className={'flex justify-between ' + (credit ? 'text-amber-300' : r > 0 ? 'text-red-300' : 'text-emerald-400')}>
-                <span>{credit ? 'Sur crédit' : 'Payé ' + M(paid(o))}</span>
-                <span>{credit ? M(o.subtotal) : r > 0 ? 'Reste ' + M(r) : 'Soldé'}</span>
+              <div className={'flex justify-between ' + (r > 0 ? 'text-red-300' : 'text-emerald-400')}>
+                <span>{'Payé ' + M(paid(o))}</span>
+                <span>{r > 0 ? 'Reste ' + M(r) : 'Soldé'}</span>
               </div>
               <div className="grid grid-cols-4 gap-2 pt-2">
                 <button className="btn col-span-2" onClick={() => setStatus(o.id, nextLabel)}>
@@ -391,7 +387,7 @@ export default function OrdersTab() {
                 <button className="btn" onClick={() => reprintOrder(o.id)} aria-label={'Réimprimer le bon ' + o.table} title="Réimprimer le bon">
                   <Icon name="printer" size={14} />
                 </button>
-                {canPay && !credit && (
+                {canPay && (
                   <button
                     className={'btn ' + (r > 0 ? 'gold' : 'opacity-50')}
                     onClick={() => setPayOrder(o)}
@@ -414,18 +410,6 @@ export default function OrdersTab() {
               {canPay && (
                 <button className="btn gold mt-2 w-full" onClick={() => setAddOrder(o)}>
                   <Icon name="plus" size={14} /> Ajouter des produits
-                </button>
-              )}
-              {/* Client mensuel (SQL 22) : après son paiement de fin de mois
-                  dans l'onglet Crédit, on clôture sa commande ici. */}
-              {credit && (isAdmin || staff?.role === 'gerant') && (
-                <button
-                  className="btn mt-2 w-full"
-                  onClick={() => {
-                    if (confirm('Clôturer la commande ' + ticketNo(o) + ' ? Le mois de ' + o.table + ' est soldé.')) closeOrder(o.id)
-                  }}
-                >
-                  Clôturer (mois soldé)
                 </button>
               )}
               {(isAdmin || staff?.role === 'gerant') && (
@@ -498,17 +482,15 @@ export function PayList({ period: periodProp, onPeriodChange }) {
   // Commandes OUVERTES (27/11) : une commande ouverte reste visible tant
   // qu'elle n'est pas payée, même si elle a été ouverte un jour précédent
   // (CD-0257, Table 1, ouverte le 26/11 — sinon ses articles sont
-  // impayables). Les commandes à crédit (Moc, Vh, Br) n'apparaissent pas
-  // ici : elles se paient uniquement dans l'onglet Crédit, en fin de mois.
   // Plus anciennes d'abord : l'ordre des commandes, comme sur les notes.
-  const open = orders.filter(o => !o.closed && o.status !== 'annule' && !isCreditTable(tables, o.tableCode) && inPeriod(o)).sort((a, b) => a.t - b.t)
+  const open = orders.filter(o => !o.closed && o.status !== 'annule' && inPeriod(o)).sort((a, b) => a.t - b.t)
   // Commandes payées aujourd'hui : ouvertes ET clôturées aujourd'hui.
   // Règle d'Eod (24/11) : une commande d'hier, même payée aujourd'hui,
   // n'apparaît plus le lendemain — elle ne se voit que dans Historique
   // → « Tout (30 j) ».
-  const paidToday = orders.filter(o => o.closed && o.status !== 'annule' && !isCreditTable(tables, o.tableCode) && new Date(o.t).toDateString() === todayStr && inPeriod(o)).sort((a, b) => a.t - b.t)
-  const openMatinCount = orders.filter(o => !o.closed && o.status !== 'annule' && !isCreditTable(tables, o.tableCode) && (() => { const h = new Date(o.t).getUTCHours(); return h >= 2 && h < 16 })()).length
-  const openSoirCount = orders.filter(o => !o.closed && o.status !== 'annule' && !isCreditTable(tables, o.tableCode) && (() => { const h = new Date(o.t).getUTCHours(); return h >= 16 || h < 2 })()).length
+  const paidToday = orders.filter(o => o.closed && o.status !== 'annule' && new Date(o.t).toDateString() === todayStr && inPeriod(o)).sort((a, b) => a.t - b.t)
+  const openMatinCount = orders.filter(o => !o.closed && o.status !== 'annule' && (() => { const h = new Date(o.t).getUTCHours(); return h >= 2 && h < 16 })()).length
+  const openSoirCount = orders.filter(o => !o.closed && o.status !== 'annule' && (() => { const h = new Date(o.t).getUTCHours(); return h >= 16 || h < 2 })()).length
 
   // Lignes par unité, avec le moyen de chaque unité payée (SQL 18 ; pour
   // les unités payées avant : jaune si tous les paiements de la commande

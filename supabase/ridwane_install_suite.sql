@@ -684,7 +684,7 @@ grant execute on function public.stock_low_cuisine() to authenticated;
 
 
 -- ===== 22_clients_mensuels_credit.sql =====
--- 22 — Clients mensuels à crédit : Moc (Mochtar), Vh (Vehmi), Br (Brahim).
+-- 22 — (module crédit retiré pour Ridwane)
 --
 -- Contexte (Eod, 24/11) : ce sont des clients qui paient chaque fin de mois.
 -- Dans « Nouvelle commande », on choisit soit le numéro de table, soit le

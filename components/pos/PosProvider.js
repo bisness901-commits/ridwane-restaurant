@@ -275,7 +275,7 @@ export default function PosProvider({ staff, children }) {
         isAdmin
           ? sb.from('expenses').select('id,label,amount,spent_at').order('spent_at', { ascending: false }).limit(200)
           : Promise.resolve({ data: [] }),
-        sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z,credit_customer_id').order('code'),
+        sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z').order('code'),
         sb.from('staff').select('id,full_name').eq('role', 'serveur').eq('is_active', true).order('full_name'),
         // Alerte stock cuisine (SQL 21) : silencieux si la fonction n'est
         // pas encore installée — pas de bandeau, pas d'erreur affichée.
@@ -340,7 +340,7 @@ export default function PosProvider({ staff, children }) {
     // Tables enrichies : resto_tables porte places / zone / pos_x / pos_z
     // (chaque restaurant a ses propres tables) ; v_tables_public en repli.
     if (rt.data?.length) {
-      setTables(rt.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active, credit_customer_id: t.credit_customer_id || null })))
+      setTables(rt.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active })))
       saveSnapshot('tables', rt.data)
     } else if (tb.data) {
       setTables(tb.data.map(t => ({ code: t.code, label: t.label })))
@@ -348,7 +348,7 @@ export default function PosProvider({ staff, children }) {
     } else {
       const snap = await loadSnapshot('tables')
       if (snap?.data?.length) {
-        setTables(snap.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active, credit_customer_id: t.credit_customer_id || null })))
+        setTables(snap.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active })))
       } else {
         const snapPub = await loadSnapshot('tables_public')
         if (snapPub?.data) setTables(snapPub.data.map(t => ({ code: t.code, label: t.label })))

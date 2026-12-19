@@ -437,33 +437,18 @@ export default function NewOrderTab({ onDone, onNavigate }) {
         </div>
       )}
       {/* Fenêtre de choix de la table (Eod, 26/11) : la liste complète des
-          tables + les clients à crédit. Choisir une table la sélectionne
+          tables. Choisir une table la sélectionne
           et ferme la fenêtre. */}
       {tablePickerOpen && (
         <Dialog title="Choisir une table" onClose={() => setTablePickerOpen(false)} wide>
           <div className="flex flex-wrap gap-2">
-            {tables.filter(t => !t.credit_customer_id).map(t => (
+            {tables.map(t => (
               <button key={t.code} type="button" className={'btn ' + (table === t.code ? 'on' : '')} onClick={() => { setTable(t.code); setTablePickerOpen(false) }}>
                 {t.label || t.code}
               </button>
             ))}
             {!tables.length && <p className="mut text-sm">Aucune table : exécutez supabase/13_install_complet.sql.</p>}
           </div>
-          {/* Clients mensuels à crédit (SQL 22) : on choisit le nom à la place
-              d'un numéro de table — la commande part directement sur son crédit
-              (chaque jour s'ajoute à ce qu'il avait déjà pris). */}
-          {tables.some(t => t.credit_customer_id) && (
-            <>
-              <div className="mut mb-2 mt-4 text-xs font-bold">Crédit — clients du mois</div>
-              <div className="flex flex-wrap gap-2">
-                {tables.filter(t => t.credit_customer_id).map(t => (
-                  <button key={t.code} type="button" className={'btn ' + (table === t.code ? 'on' : '')} onClick={() => { setTable(t.code); setTablePickerOpen(false) }}>
-                    {t.label || t.code}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
         </Dialog>
       )}
 
