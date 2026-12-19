@@ -260,6 +260,12 @@ export default function NewOrderTab({ onDone, onNavigate }) {
   }
 
   const setLineNote = (key, v) => setCart(c => ({ ...c, [key]: { ...c[key], note: v.slice(0, 140) } }))
+  const changeLine = (l, delta) => setCart(c => {
+    const cur = c[l.key]; if (!cur) return c
+    const qty = cur.qty + delta
+    if (qty <= 0) { const next = { ...c }; delete next[l.key]; return next }
+    return { ...c, [l.key]: { ...cur, qty: Math.min(qty, 99) } }
+  })
 
   const send = async () => {
     if (!table) { toast('Choisissez une table', 'error'); return false }
@@ -597,8 +603,8 @@ export default function NewOrderTab({ onDone, onNavigate }) {
         </section>
       </div>
 
-      <section className="pos-recap card min-w-0 p-4">
-          <h2 className="serif mb-1 text-xl font-bold">3. Commande en cours</h2>
+      <section className="pos-recap card rw-cart min-w-0">
+          <h2 className="serif mb-1 text-2xl font-bold">Ma commande</h2>
           <p className="mut mb-3 text-xs">{table ? tableLabel || table : 'Aucune table choisie'}</p>
           {lines.length === 0 ? (
             <p className="mut text-sm">
@@ -608,27 +614,38 @@ export default function NewOrderTab({ onDone, onNavigate }) {
             </p>
           ) : (
             <>
-              <div className="space-y-2">
-                {lines.map(l => (
-                  <div key={l.key} className="space-y-1">
-                    <div className="flex justify-between gap-2 text-sm">
-                      <span className="min-w-0 flex-1">
-                        {l.qty}× {l.name}
-                        {l.takeaway && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Emporté · 60</span>}
-                      </span>
-                      <span className="whitespace-nowrap font-bold">{M((l.takeaway ? TAKEAWAY_PRICE : l.price) * l.qty)}</span>
+              <div>
+                {lines.map(l => {
+                  const dish = menu.find(d => d.id === l.id)
+                  const unit = l.takeaway ? TAKEAWAY_PRICE : l.price
+                  return (
+                  <div key={l.key} className="rw-cart-line">
+                    {safeImg(dish?.img) ? <img src={safeImg(dish.img)} alt={l.name} /> : <span className="gt" aria-hidden="true"><Icon name="plate" size={40} /></span>}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold">{l.name}{l.takeaway && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Emporté</span>}</div>
+                      <div className="mut text-xs">{M(unit)}</div>
+                      <input className="inp mt-1" style={{minHeight:34,padding:'.3rem .6rem',fontSize:'.8rem'}} placeholder="Note…" maxLength={140} value={l.note} onChange={e => setLineNote(l.key, e.target.value)} />
                     </div>
-                    <input className="inp" placeholder="Note (sans oignon, bien cuit…)" maxLength={140} value={l.note} onChange={e => setLineNote(l.key, e.target.value)} />
+                    <div className="text-right">
+                      <div className="rw-qty">
+                        <button type="button" onClick={() => changeLine(l, -1)} aria-label={'Retirer ' + l.name}>−</button>
+                        <b>{l.qty}</b>
+                        <button type="button" className="plus" onClick={() => changeLine(l, 1)} aria-label={'Ajouter ' + l.name}>+</button>
+                      </div>
+                      <div className="mt-1 text-sm font-bold">{M(unit * l.qty)}</div>
+                    </div>
                   </div>
-                ))}
+                  )
+                })}
               </div>
               <input className="inp mt-3" placeholder="Note pour toute la commande (facultatif)" maxLength={200} value={note} onChange={e => setNote(e.target.value)} />
-              <div className="bd mt-3 flex justify-between border-t pt-2 font-bold">
+              <div className="mt-3 flex justify-between text-sm"><span className="mut">Sous-total</span><span>{M(total)}</span></div>
+              <div className="bd mt-2 flex justify-between border-t pt-2 text-lg font-bold">
                 <span>Total</span>
                 <span className="gt">{M(total)}</span>
               </div>
-              <button className="btn gold mt-3 w-full" onClick={send} disabled={busy || !lines.length || !table}>
-                {busy ? 'Envoi…' : isServeuse ? 'Lancer la commande' : 'Envoyer la commande'}
+              <button className="btn rw-confirm mt-3" onClick={send} disabled={busy || !lines.length || !table}>
+                {busy ? 'Envoi…' : isServeuse ? 'Confirmer la commande' : 'Envoyer la commande'}
               </button>
               {isServeuse && (
                 <button className="btn grn mt-2 w-full" onClick={payNow} disabled={busy || !lines.length || !table}>

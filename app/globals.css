@@ -549,3 +549,17 @@ body{overflow-x:clip}
   .rw-rubrique img{height:105px}
 }
 @media(max-width:480px){.rw-rubriques{grid-template-columns:1fr 1fr;gap:.6rem}.rw-banner-text{padding:1.1rem}}
+
+/* Panneau « Ma commande » à droite côté serveuse (Eod, 19/12) */
+.rw-cart{position:sticky;top:1rem;align-self:start;border-radius:1.4rem!important;padding:1.2rem!important}
+.rw-cart h2{color:#0b4d33}
+.rw-cart-line{display:flex;gap:.7rem;align-items:center;padding:.55rem 0;border-bottom:1px solid #f0e6cf}
+.rw-cart-line img{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:0 0 52px;box-shadow:0 0 0 2px #e8c552}
+.rw-qty{display:inline-flex;align-items:center;gap:.45rem;background:#f7efdb;border-radius:999px;padding:.15rem}
+.rw-qty button{width:30px;height:30px;border-radius:50%;border:0;background:#fff;color:#0b4d33;font-weight:800;cursor:pointer}
+.rw-qty button.plus{background:#0b4d33;color:#fff}
+.rw-confirm{width:100%;min-height:56px;border-radius:999px!important;background:#0b4d33!important;color:#fff!important;font-size:1.05rem!important;box-shadow:0 12px 24px rgba(11,77,51,.28)}
+@media(min-width:1100px){
+  .rw-pos .pos-order-grid{grid-template-columns:minmax(0,1fr) 350px!important;align-items:start}
+}
+@media(max-width:1099px){.rw-cart{position:static}}
