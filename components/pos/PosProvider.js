@@ -1,0 +1,1199 @@
+'use client'
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { can, OP_CODE, effUnitPrice } from '@/lib/config'
+import { openCashDrawer } from '@/lib/drawer'
+import { compressImage } from '@/lib/image-compress'
+import { mapDish, mapExpense, mapOrder } from '@/lib/orders'
+import { supabaseBrowser } from '@/lib/supabase/browser'
+import { toast } from '@/lib/toast'
+import { enqueueGeneric, flushGeneric, listGeneric, removeGeneric, startAutoSyncGeneric, updateGeneric } from '@/lib/offline/outbox-generic'
+import { loadSnapshot, saveSnapshot } from '@/lib/offline/cache'
+import { newClientRef } from '@/lib/offline/outbox'
+import { buildLocalTicket, resolveTicketStaff } from '@/lib/offline/pos-send'
+import { registerOpHandler, sendOfflineOp as dispatchSend } from '@/lib/offline/dispatch'
+import { applyPaymentOverlays } from '@/lib/offline/overlay'
+import { MUTATION_KINDS, registerMutationHandlers } from '@/lib/offline/mutation-send'
+import { applyMutationOverlay } from '@/lib/offline/overlay-mutations'
+import { isAutoPrintOn, printLocalTicket } from './PrintStation'
+
+const PosCtx = createContext(null)
+
+/** Contexte partagé par tous les onglets : données + actions (toutes les actions
+ *  repassent par les fonctions SQL sécurisées, jamais par une écriture directe). */
+export function usePos() {
+  const ctx = useContext(PosCtx)
+  if (!ctx) throw new Error('usePos doit être utilisé dans <PosProvider>')
+  return ctx
+}
+
+export default function PosProvider({ staff, children }) {
+  const sb = supabaseBrowser()
+  const [orders, setOrders] = useState([])
+  const [menu, setMenu] = useState([])
+  const [categories, setCategories] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [serveuses, setServeuses] = useState([]) // serveuses actives (rôle serveur) : choix d'attribution
+  const [tables, setTables] = useState([])   // liste publique (code + libellé)
+  // Articles de cuisine sous leur seuil d'alerte (SQL 21) : affichés en
+  // bandeau rouge en haut de l'appli, sur TOUS les profils.
+  const [lowStock, setLowStock] = useState([])
+  const [qrTables, setQrTables] = useState([]) // resto_tables + qr_token (équipe connectée)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  // Lectures hors-ligne (Phase 2, 05/12) : quand une lecture serveur échoue,
+  // on sert le dernier snapshot local ; offlineSince = heure de la dernière
+  // synchro réussie (null = en ligne). Le cache n'est JAMAIS lu en ligne.
+  const [offlineSince, setOfflineSince] = useState(null)
+  // Miroir ref de offlineSince : le tick (toutes les 2 s) tourne dans un
+  // useEffect sans offlineSince en dépendance — sans ce ref, il ne verrait
+  // jamais que le réseau est revenu et le bandeau resterait affiché.
+  const offlineSinceRef = useRef(null)
+  useEffect(() => { offlineSinceRef.current = offlineSince }, [offlineSince])
+  const lastNewest = useRef(0)
+  const audioCtx = useRef(null)
+  const soundOn = useRef(true)
+
+  // Message lisible quand la lecture est refusée : presque toujours une
+  // session expirée (ou une adresse d'aperçu Vercel sans session) — l'app
+  // tourne alors en anonyme et la base refuse tout. On dit quoi faire
+  // au lieu d'afficher le message brut de la base.
+  // (Eod, 26/11 : le paiement rapide ne passait plus sur la Liste paiement
+  // alors que la liste s'affichait encore — session morte, l'erreur
+  // générique « La demande n'a pas abouti » ne disait pas quoi faire.
+  // On détecte aussi les erreurs JWT / 401 / expirées.)
+  const friendlyError = msg => {
+    if (!msg) return null
+    if (/permission denied|jwt|expired|invalid token|unauthori[sz]ed|PGRST301|\b401\b/i.test(msg)) return 'Session expirée ou non connectée — verrouillez puis reconnectez-vous avec votre code.'
+    return msg
+  }
+
+  // Une erreur de session/droits n'est PAS une coupure réseau : on ne la
+  // masque jamais derrière le cache (même regex que friendlyError).
+  const isSessionError = msg => /permission denied|jwt|expired|invalid token|unauthori[sz]ed|PGRST301|\b401\b/i.test(msg || '')
+
+  const isAdmin = can(staff?.role, 'a')
+
+  const playTone = useCallback((freq, { at = 0, dur = 0.3, gain = 0.2, type = 'sine' } = {}) => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext
+      audioCtx.current = audioCtx.current || new AC()
+      const ac = audioCtx.current
+      ac.resume()
+      const o = ac.createOscillator()
+      const g = ac.createGain()
+      const t = ac.currentTime + at
+      o.type = type
+      o.frequency.value = freq
+      o.connect(g)
+      g.connect(ac.destination)
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+      o.start(t)
+      o.stop(t + dur + 0.02)
+    } catch {
+      /* audio indisponible */
+    }
+  }, [])
+
+  /** Petit « ding-ding » : nouvelle commande, pour serveuses / gérant / admin. */
+  const beep = useCallback(() => {
+    if (!soundOn.current) return
+    playTone(880, { at: 0, dur: 0.3, gain: 0.35 })
+    playTone(1175, { at: 0.18, dur: 0.3, gain: 0.35 })
+  }, [playTone])
+
+  /** ALARME CUISINE — très forte : 3 salves stridentes, répétées 2 fois.
+      (Le volume de la télé reste à monter côté cuisine : l'app joue au maximum.) */
+  const alarmKitchen = useCallback(() => {
+    if (!soundOn.current) return
+    for (let round = 0; round < 2; round++) {
+      const base = round * 1.4
+      ;[0, 0.45, 0.9].forEach((d, i) => {
+        playTone(i % 2 ? 1568 : 1046, { at: base + d, dur: 0.28, gain: 0.9, type: 'square' })
+      })
+    }
+  }, [playTone])
+
+  /** Alarme « plat prêt » : carillon montant, fort, deux salves — pour
+      prévenir la serveuse. Répété par l'effet ci-dessous tant que
+      l'alerte n'est pas arrêtée. */
+  const readyChime = useCallback(() => {
+    if (!soundOn.current) return
+    for (let round = 0; round < 2; round++) {
+      const base = round * 1.1
+      playTone(660, { at: base, dur: 0.25, gain: 0.8 })
+      playTone(880, { at: base + 0.2, dur: 0.25, gain: 0.8 })
+      playTone(1318, { at: base + 0.4, dur: 0.4, gain: 0.8 })
+    }
+  }, [playTone])
+
+  const prevStatus = useRef(new Map())
+  const [readyAlerts, setReadyAlerts] = useState([])
+
+  // Opérations hors-ligne en attente d'envoi (Eod, 04/12 commandes,
+  // 05/12 paiements) : écrites en IndexedDB avant l'envoi, visibles
+  // dans l'onglet Commandes tant qu'elles ne sont pas parties (badge +
+  // sections « En attente »). La file mélange les kinds : on sépare
+  // l'affichage, sinon la section commandes rendrait des entrées
+  // paiement sans tableCode ni items.
+  const [pendingOrders, setPendingOrders] = useState([])
+  const [pendingPayments, setPendingPayments] = useState([])
+  // Mutations hors-ligne en attente (Phase 3) : les 12 kinds de
+  // MUTATION_KINDS (statut, quantité, annulation, dépense, plat…).
+  // 'pay_whole' et 'stock_move' ne sont JAMAIS en file (voir rapport).
+  const [pendingMutations, setPendingMutations] = useState([])
+  const refreshPending = useCallback(async () => {
+    try {
+      const all = await listGeneric()
+      setPendingOrders(all.filter(e => e.kind === 'order'))
+      setPendingPayments(all.filter(e => e.kind === 'payment'))
+      setPendingMutations(all.filter(e => MUTATION_KINDS.includes(e.kind)))
+    } catch {
+      setPendingOrders([])
+      setPendingPayments([])
+      setPendingMutations([])
+    }
+  }, [])
+
+  const dismissReady = useCallback(id => {
+    setReadyAlerts(list => list.filter(a => a.id !== id))
+  }, [])
+
+  /** Tant qu'une alerte « plat prêt » est affichée, le carillon se
+      répète toutes les 3 s : la serveuse l'arrête avec le bouton
+      « J'arrive », ou l'alerte part quand la commande quitte « prêt ». */
+  useEffect(() => {
+    if (!readyAlerts.length) return
+    const id = setInterval(readyChime, 3000)
+    return () => clearInterval(id)
+  }, [readyAlerts, readyChime])
+
+  // Maintien de session (Eod, 25/11) : le jeton d'accès expire après 1 h.
+  // Le renouvellement automatique de Supabase ne se déclenche pas quand
+  // l'onglet est en arrière-plan ou le PC en veille — d'où le bandeau
+  // « Session expirée » en pleine journée. On rafraîchit la session quand
+  // l'onglet redevient visible et toutes les 15 min tant que l'appli est
+  // ouverte, pour que la session ne meure pas pendant le service.
+  useEffect(() => {
+    const keepAlive = () => {
+      sb?.auth.refreshSession().catch(() => {})
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') keepAlive()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const id = setInterval(keepAlive, 15 * 60 * 1000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      clearInterval(id)
+    }
+  }, [sb])
+
+  /** Détecte les transitions de statut : un plat qui devient « prêt »
+      prévient la serveuse (son + bannière). La cuisine est l'émettrice,
+      elle n'est pas alertée. Au premier chargement, on mémorise sans alerter. */
+  const detectChanges = useCallback(
+    mapped => {
+      const isKitchen = staff?.role === 'cuisine'
+      const becameReady = []
+      for (const o of mapped) {
+        const prev = prevStatus.current.get(o.id)
+        if (prev !== undefined && prev !== o.status) {
+          if (o.status === 'pret' && !isKitchen) becameReady.push(o)
+          if (prev === 'pret') setReadyAlerts(list => list.filter(a => a.id !== o.id))
+        }
+        prevStatus.current.set(o.id, o.status)
+      }
+      if (becameReady.length) {
+        readyChime()
+        setReadyAlerts(list => {
+          const known = new Set(list.map(a => a.id))
+          const fresh = becameReady
+            .filter(o => !known.has(o.id))
+            .map(o => ({ id: o.id, table: o.table, by: o.by || '', t: Date.now() }))
+          return [...list, ...fresh]
+        })
+      }
+    },
+    [staff, readyChime]
+  )
+
+  /** Recharge uniquement les commandes (léger) : appelée dès que l'empreinte serveur change.
+   *  Hors-ligne (Phase 2, 05/12) : lecture serveur en échec → dernier snapshot
+   *  local ; succès → écriture cache fire-and-forget + retour en ligne. */
+  const loadOrders = useCallback(async () => {
+    if (!sb) return
+    const since = new Date(Date.now() - 30 * 864e5).toISOString()
+    let o
+    try {
+      o = await sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(500)
+    } catch (e) {
+      o = { error: e, data: null }
+    }
+    if (o.error) {
+      // Coupure réseau (pas une erreur de session) → snapshot local.
+      // Une erreur de session/droits n'est JAMAIS masquée par le cache :
+      // l'utilisateur doit se reconnecter (message actuel conservé).
+      if (!isSessionError(o.error.message)) {
+        const snap = await loadSnapshot('orders')
+        if (snap?.data) {
+          setOrders(snap.data.map(mapOrder))
+          setOfflineSince(snap.saved_at)
+          setError(null)
+          return
+        }
+      }
+      return setError(friendlyError(o.error.message))
+    }
+    setError(null)
+    setOfflineSince(null)
+    // Écriture cache fire-and-forget : jamais bloquante, jamais d'erreur visible.
+    saveSnapshot('orders', o.data)
+    setOrders(o.data.map(mapOrder))
+    detectChanges(o.data.map(mapOrder))
+    const newest = Math.max(0, ...o.data.filter(x => !x.closed_at).map(x => new Date(x.opened_at).getTime()))
+    if (lastNewest.current && newest > lastNewest.current) {
+      if (staff?.role === 'cuisine') alarmKitchen()
+      else beep()
+    }
+    if (newest > lastNewest.current) lastNewest.current = newest
+  }, [sb, beep, alarmKitchen, detectChanges, staff])
+
+  const load = useCallback(async () => {
+    if (!sb) return
+    const since = new Date(Date.now() - 30 * 864e5).toISOString()
+    // Lecture serveur : TOUTE la fonction peut lever (fetch qui jette en
+    // cas de coupure réseau) — on attrape ici pour basculer sur le cache.
+    let res
+    try {
+      res = await Promise.all([
+        sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(500),
+        sb.from('menu_items').select('*').order('sort_order'),
+        sb.from('v_tables_public').select('code,label').order('code'),
+        isAdmin
+          ? sb.from('expenses').select('id,label,amount,spent_at').order('spent_at', { ascending: false }).limit(200)
+          : Promise.resolve({ data: [] }),
+        sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z,credit_customer_id').order('code'),
+        sb.from('staff').select('id,full_name').eq('role', 'serveur').eq('is_active', true).order('full_name'),
+        // Alerte stock cuisine (SQL 21) : silencieux si la fonction n'est
+        // pas encore installée — pas de bandeau, pas d'erreur affichée.
+        sb.rpc('stock_low_cuisine')
+      ])
+    } catch {
+      res = null // réseau coupé : tout vient du cache ci-dessous
+    }
+    const [o, m, tb, e, rt, sv, ls] = res || [{}, {}, {}, {}, {}, {}, {}]
+
+    const firstError = o.error || m.error || rt.error
+    setError(firstError ? friendlyError(firstError.message) : null)
+
+    if (o.data) {
+      const mapped = o.data.map(mapOrder)
+      setOrders(mapped)
+      detectChanges(mapped)
+      const newest = Math.max(0, ...o.data.filter(x => !x.closed_at).map(x => new Date(x.opened_at).getTime()))
+      if (lastNewest.current && newest > lastNewest.current) {
+        if (staff?.role === 'cuisine') alarmKitchen()
+        else beep()
+      }
+      if (newest > lastNewest.current) lastNewest.current = newest
+      // Écriture cache fire-and-forget (sans await) + retour en ligne.
+      saveSnapshot('orders', o.data)
+      setOfflineSince(null)
+    } else {
+      // Commandes illisibles → snapshot local ; sans snapshot et sans
+      // erreur serveur (coupure totale au premier chargement), on dit
+      // clairement qu'il n'y a pas de réseau — jamais un écran vide.
+      const snap = !isSessionError(o.error?.message) ? await loadSnapshot('orders') : null
+      if (snap?.data) {
+        setOrders(snap.data.map(mapOrder))
+        setOfflineSince(snap.saved_at)
+        setError(null)
+      } else if (!o.error) {
+        setError('Pas de connexion internet : vérifiez le Wi-Fi, puis réessayez.')
+      }
+    }
+    if (m.data) {
+      setMenu(m.data.map(mapDish))
+      saveSnapshot('menu', m.data)
+    } else {
+      const snap = await loadSnapshot('menu')
+      if (snap?.data) setMenu(snap.data.map(mapDish))
+    }
+    let cr = null
+    if (res) {
+      try {
+        cr = await sb.from('categories').select('slug,label,icon_url,sort_order').order('sort_order')
+      } catch {
+        cr = null
+      }
+    }
+    if (cr?.data) {
+      setCategories(cr.data)
+      saveSnapshot('categories', cr.data)
+    } else {
+      const snap = await loadSnapshot('categories')
+      if (snap?.data) setCategories(snap.data)
+    }
+    // Tables enrichies : resto_tables porte places / zone / pos_x / pos_z
+    // (chaque restaurant a ses propres tables) ; v_tables_public en repli.
+    if (rt.data?.length) {
+      setTables(rt.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active, credit_customer_id: t.credit_customer_id || null })))
+      saveSnapshot('tables', rt.data)
+    } else if (tb.data) {
+      setTables(tb.data.map(t => ({ code: t.code, label: t.label })))
+      saveSnapshot('tables_public', tb.data)
+    } else {
+      const snap = await loadSnapshot('tables')
+      if (snap?.data?.length) {
+        setTables(snap.data.map(t => ({ code: t.code, label: t.label, seats: t.seats, zone: t.zone, pos_x: t.pos_x, pos_z: t.pos_z, is_active: t.is_active, credit_customer_id: t.credit_customer_id || null })))
+      } else {
+        const snapPub = await loadSnapshot('tables_public')
+        if (snapPub?.data) setTables(snapPub.data.map(t => ({ code: t.code, label: t.label })))
+      }
+    }
+    if (e?.data) {
+      setExpenses(e.data.map(mapExpense))
+      saveSnapshot('expenses', e.data)
+    } else {
+      const snap = await loadSnapshot('expenses')
+      if (snap?.data) setExpenses(snap.data.map(mapExpense))
+    }
+    if (rt.data) {
+      setQrTables(rt.data)
+      saveSnapshot('qrTables', rt.data)
+    } else {
+      const snap = await loadSnapshot('qrTables')
+      if (snap?.data) setQrTables(snap.data)
+    }
+    if (sv?.data) {
+      setServeuses(sv.data)
+      saveSnapshot('serveuses', sv.data)
+    } else {
+      const snap = await loadSnapshot('serveuses')
+      if (snap?.data) setServeuses(sv.data)
+    }
+    if (!ls?.error && Array.isArray(ls?.data)) {
+      setLowStock(ls.data)
+      saveSnapshot('lowStock', ls.data)
+    } else {
+      const snap = await loadSnapshot('lowStock')
+      if (snap?.data) setLowStock(snap.data)
+    }
+    setLoading(false)
+  }, [sb, isAdmin, beep, alarmKitchen, detectChanges, staff])
+
+  // Actualisation toutes les 2 s : on interroge une petite empreinte (orders_signature) et on ne recharge
+  // les commandes que si elle change. Menu, tables, dépenses : toutes les 30 s.
+  // Si la fonction SQL 10_actualisation.sql n'est pas installée : secours, rechargement toutes les ~6 s.
+  const sigRef = useRef('')
+  useEffect(() => {
+    if (!sb) return
+    load()
+    let stop = false
+    let busy = false
+    let n = 0
+    const tick = async () => {
+      if (stop || busy) return
+      busy = true
+      try {
+        n++
+        const { data, error: e } = await sb.rpc('orders_signature')
+        if (e) {
+          if (n % 3 === 0) await loadOrders()
+        } else if (offlineSinceRef.current !== null) {
+          /* Réseau revenu (Eod, 05/12) : on recharge une fois — loadOrders()
+             réussit en ligne et efface offlineSince, donc le bandeau
+             « Hors-ligne » disparaît en ~2 s. Sans ça, il restait affiché
+             jusqu'au rechargement complet (toutes les 30 s, n % 15). */
+          await loadOrders()
+          if (data !== sigRef.current) sigRef.current = data
+        } else if (data !== sigRef.current) {
+          sigRef.current = data
+          await loadOrders()
+        }
+        if (n % 15 === 0) await load()
+      } catch {
+        /* réseau coupé en pleine session (Eod, 05/12) : comme pour une
+           erreur de signature, on recharge les commandes tous les 3 tours
+           (~6 s) — loadOrders() bascule sur le snapshot local et pose
+           offlineSince, ce qui affiche le bandeau « Hors-ligne — données
+           de HH:MM ». Sans ça, le wifi qui lâche en plein service ne
+           montrait rien du tout : l'écran semblait juste figé. */
+        if (n % 3 === 0) await loadOrders()
+      } finally {
+        busy = false
+      }
+    }
+    const id = setInterval(tick, 2000)
+    return () => {
+      stop = true
+      clearInterval(id)
+    }
+  }, [sb, load, loadOrders])
+
+  /* ---------------- actions ---------------- */
+  const act = useCallback(
+    async (label, fn) => {
+      if (!sb) return
+      try {
+        const { error: err } = (await fn()) || {}
+        if (err) {
+          toast(friendlyError(err.message), 'error')
+          return false
+        }
+        try {
+          // Un rechargement lent ne doit pas bloquer la confirmation : le
+          // bouton restait sur « Envoi… » et la fenêtre ne se fermait pas
+          // (ajout sur CD-0150, 24/11 au soir). Au-delà de 4 s on laisse
+          // tomber l'attente — le chargement continue en arrière-plan et
+          // l'actualisation auto (toutes les 2 s) remet l'écran à jour.
+          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+        } catch {
+          // Écriture réussie mais rechargement raté (réseau coupé) : on ne
+          // transforme pas un succès en échec — l'actualisation auto
+          // (toutes les 2 s) remettra l'écran à jour.
+        }
+        if (label) toast(label)
+        return true
+      } catch (e) {
+        // Sans ce garde, une coupure réseau pendant l'appel laissait le
+        // bouton « Enregistrement… » bloqué pour toujours (le paiement par
+        // produit restait coincé sur Kenza, 23/11 au soir).
+        // Session morte (Eod, 26/11) : l'appel lève une erreur JWT / 401 —
+        // on dit clairement de se reconnecter au lieu du message générique.
+        // Ne pas accuser la connexion du client quand il en a une : une
+        // demande peut échouer alors que le Wi-Fi marche (serveur
+        // injoignable un instant, réponse perdue). Le message dit donc ce
+        // qu'il faut faire : vérifier si c'est passé, puis réessayer.
+        const sessionMsg = friendlyError(e?.message || e?.statusText || '')
+        toast(
+          navigator.onLine === false
+            ? 'Pas de connexion internet : vérifiez le Wi-Fi, puis réessayez.'
+            : sessionMsg && sessionMsg.startsWith('Session expirée')
+              ? sessionMsg
+              : 'La demande n’a pas abouti : vérifiez dans la liste si elle est passée, puis réessayez si besoin.',
+          'error'
+        )
+        return false
+      }
+    },
+    [sb, load]
+  )
+
+  /** Libellé court par kind, pour le toast « Hors-ligne : … gardé ». */
+  const QUEUE_LABEL = {
+    status: 'Statut', item_qty: 'Quantité', cancel_order: 'Annulation',
+    close_order: 'Clôture', move_order: 'Déplacement',
+    reassign_order: 'Changement de serveuse', set_note: 'Description',
+    expense: 'Dépense', expense_delete: 'Suppression de la dépense',
+    dish_save: 'Plat', dish_toggle: 'Disponibilité du plat',
+    dish_delete: 'Suppression du plat'
+  }
+
+  /** Variante de act() avec file hors-ligne (Phase 3).
+   *  En ligne : EXACTEMENT comme act (même appel direct, mêmes toasts,
+   *  même load()). En échec réseau seulement : la mutation est mise en
+   *  file générique (enqueueGeneric) et l'overlay l'affiche comme
+   *  appliquée (composition dans `api`, bloc 5) jusqu'à la synchro.
+   *  `payload.needsPhoto` (plat avec photo non envoyée) : pas d'essai
+   *  direct — la mutation ne peut partir qu'avec sa photo, l'upload se
+   *  fera à la synchro (sendMutationOp).
+   *  Retour : true = envoyée OU gardée en file (prise en compte),
+   *  false = refusée / session morte (toast affiché, rien en file).
+   *  Une erreur renvoyée par la base (validation / droits) ne met
+   *  JAMAIS en file : le renvoi échouerait pareil. */
+  const actQueued = useCallback(async (label, kind, payload, fn) => {
+    if (!sb) return false
+    if (!payload?.needsPhoto) {
+      try {
+        const { error: err } = (await fn()) || {}
+        if (err) {
+          toast(friendlyError(err.message), 'error')
+          return false
+        }
+        try {
+          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+        } catch {
+          // Écriture réussie mais rechargement raté : l'actualisation
+          // auto remettra l'écran à jour (comme act).
+        }
+        if (label) toast(label)
+        return true
+      } catch (e) {
+        const msg = e?.message || ''
+        const network =
+          (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+          /failed to fetch|networkerror|network request failed|délai dépassé/i.test(msg)
+        if (!network) {
+          // Session morte ou autre : toast actuel, pas de file.
+          const sessionMsg = friendlyError(msg || e?.statusText || '')
+          toast(
+            navigator.onLine === false
+              ? 'Pas de connexion internet : vérifiez le Wi-Fi, puis réessayez.'
+              : sessionMsg && sessionMsg.startsWith('Session expirée')
+                ? sessionMsg
+                : 'La demande n’a pas abouti : vérifiez dans la liste si elle est passée, puis réessayez si besoin.',
+            'error'
+          )
+          return false
+        }
+        // Échec réseau : on tombe dans la file ci-dessous.
+      }
+    }
+    try {
+      await enqueueGeneric({ kind, client_ref: newClientRef(), payload })
+      await refreshPending()
+      toast('Hors-ligne : ' + (QUEUE_LABEL[kind] || 'Modification') + ' gardé, il partira seul dès que le réseau revient.')
+      return true
+    } catch {
+      toast('Pas de connexion internet : vérifiez le Wi-Fi, puis réessayez.', 'error')
+      return false
+    }
+  }, [sb, load, refreshPending])
+
+  /* ---------------- commandes hors-ligne (Eod, 04/12) ----------------
+   * « Même si le wifi est éteint je veut les commandes passe » : la
+   * commande est écrite en IndexedDB AVANT l'envoi (elle survit à une
+   * fermeture de l'appli), puis envoyée ; en cas d'échec, la file
+   * réessaie seule (30 s + retour du réseau). Chaque opération porte
+   * un client_ref unique : le serveur déduplique (SQL 34) — un renvoi
+   * après une réponse perdue ne crée jamais de doublon.
+   * Ticket : quand cet appareil imprime (Primax, « Impression auto »
+   * ON), le bon cuisine + le ticket client sortent EN LOCAL dès la
+   * prise de commande, sans attendre le réseau ; le bon créé à la
+   * synchro est alors marqué déjà imprimé (p_ticket_printed) pour ne
+   * pas être réimprimé. Sur les téléphones (impression OFF), rien ne
+   * sort en local : le ticket s'imprime sur le Primax après la synchro.
+   */
+  // Envoi d'une opération de la file : le dispatch route par kind
+  // (order → sendPosOrderOp, payment → sendPaymentOp, phases suivantes
+  // via registerOpHandler — lib/offline/dispatch.js).
+  const sendOfflineOp = useCallback(entry => dispatchSend(sb, entry), [sb])
+
+  // Handlers des autres mutations (Phase 3) : le dispatch route chaque
+  // kind vers sendMutationOp (lib/offline/mutation-send.js). Sans ça,
+  // dispatch renverrait 400 « kind sans envoyeur » et la file
+  // supprimerait les mutations au lieu de les envoyer.
+  useEffect(() => {
+    if (!sb) return
+    registerMutationHandlers(registerOpHandler, sb)
+  }, [sb])
+
+  // Synchro auto de la file : au démarrage, toutes les 30 s et au
+  // retour du réseau. Après un envoi, on recharge les commandes pour
+  // les afficher (l'actualisation auto toutes les 2 s le ferait aussi).
+  useEffect(() => {
+    if (!sb) return
+    const stop = startAutoSyncGeneric(sendOfflineOp, async r => {
+      await refreshPending()
+      if (r.sent) loadOrders()
+    })
+    refreshPending()
+    const id = setInterval(refreshPending, 5000)
+    return () => {
+      stop()
+      clearInterval(id)
+    }
+  }, [sb, sendOfflineOp, refreshPending, loadOrders])
+
+  /** Renvoie maintenant les opérations en attente (bouton « Renvoyer »). */
+  const retryPending = useCallback(async () => {
+    const r = await flushGeneric(sendOfflineOp, { force: true })
+    await refreshPending()
+    if (r.sent) {
+      loadOrders()
+      toast(r.sent + ' opération(s) envoyée(s)')
+    } else if (r.failed) {
+      toast('Toujours sans réseau : ' + r.remaining + ' opération(s) en attente.', 'error')
+    }
+    return r
+  }, [sendOfflineOp, refreshPending, loadOrders])
+
+  /** Abandonne un paiement en conflit (bouton « Abandonner » de la
+   *  section « Paiements en attente ») : l'article a été payé ailleurs,
+   *  ce paiement ne partira jamais — on le retire de la file après
+   *  vérification par l'utilisateur (la confirmation est dans l'UI). */
+  const abandonPending = useCallback(async clientRef => {
+    await removeGeneric(clientRef)
+    await refreshPending()
+  }, [refreshPending])
+
+  /**
+   * Envoie une commande (nouvelle ou ajout) via la file hors-ligne.
+   * payload = { type:'new'|'add', tableCode, orderId?, orderStatus?,
+   *             items:[{menu_item_id, qty, note, name, price}], note,
+   *             byStaffId?, tableLabel? }.
+   * Retour : { ok, queued, orderId? } — ok = envoyée, queued = gardée
+   * en file (la commande est prise en compte, elle partira seule).
+   */
+  const sendOfflineOrder = useCallback(async payload => {
+    const clientRef = newClientRef()
+    let entry
+    try {
+      entry = await enqueueGeneric({ kind: 'order', client_ref: clientRef, payload })
+    } catch {
+      // IndexedDB indisponible (navigateur privé…) : on tente l'envoi
+      // direct, comme avant — sans file, pas de hors-ligne possible.
+      toast('Stockage local indisponible : envoi direct, sans file hors-ligne.', 'error')
+      const res = await sendOfflineOp({ client_ref: clientRef, kind: 'order', payload, tries: 0 })
+      if (res.ok) {
+        try {
+          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+        } catch {}
+        toast('Commande enregistrée')
+        return { ok: true, queued: false, orderId: res.orderId || null }
+      }
+      toast('La demande n’a pas abouti : vérifiez dans la liste si elle est passée, puis réessayez si besoin.', 'error')
+      return { ok: false, queued: false }
+    }
+    await refreshPending()
+    const willPrint = isAutoPrintOn()
+    // Le ticket local porte le nom de la serveuse ATTRIBUÉE (quand
+    // l'admin ou le gérant saisit à sa place), pas celui de l'utilisateur
+    // connecté — comme le bon en ligne, qui prend le nom du p_by.
+    const ticketStaff = resolveTicketStaff(payload, staff, serveuses)
+    // Impression locale (Primax) : le ticket sort sans attendre le
+    // réseau. On marque l'entrée pour que le bon créé à la synchro ne
+    // soit pas réimprimé (SQL 34, p_ticket_printed).
+    const printLocal = async () => {
+      try {
+        const { ticket, order } = buildLocalTicket({ ...entry, printedLocally: true }, ticketStaff)
+        printLocalTicket(ticket, order)
+        await updateGeneric(clientRef, { printedLocally: true })
+        await refreshPending()
+      } catch {
+        /* l'impression locale ne doit jamais bloquer la commande */
+      }
+    }
+    // Réseau coupé : on garde la commande en file et on imprime en local.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (willPrint) await printLocal()
+      toast('Hors-ligne : commande gardée, elle partira seule dès que le réseau revient.')
+      return { ok: false, queued: true }
+    }
+    // Envoi immédiat (10 s max) — avec p_ticket_printed = on imprimera
+    // en local si l'envoi réussit (ticket déjà sorti = pas de doublon).
+    const res = await sendOfflineOp({ ...entry, printedLocally: willPrint })
+    if (res.ok) {
+      if (willPrint) await printLocal()
+      await removeGeneric(clientRef)
+      await refreshPending()
+      try {
+        await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+      } catch {
+        // Écriture réussie mais rechargement raté : l'actualisation auto
+        // (toutes les 2 s) remettra l'écran à jour.
+      }
+      toast('Commande enregistrée')
+      if (res.stockAlerts?.length) toast('Stock bas : ' + res.stockAlerts.map(a => `${a.ingredient} (${a.remaining} ${a.unit})`).join(', '), 'error')
+      return { ok: true, queued: false, orderId: res.orderId || null }
+    }
+    if (res.sessionError) {
+      toast('Session expirée — verrouillez puis reconnectez-vous avec votre code, la commande partira ensuite.', 'error')
+      return { ok: false, queued: true }
+    }
+    if (res.status === 400) {
+      // Refusée par la validation : elle ne partira jamais — on la retire.
+      await removeGeneric(clientRef)
+      await refreshPending()
+      toast('Commande refusée : vérifiez les articles et réessayez.', 'error')
+      return { ok: false, queued: false }
+    }
+    // Échec réseau / délai dépassé : la commande reste en file, le
+    // ticket sort en local pour que la cuisine puisse préparer.
+    if (willPrint) await printLocal()
+    toast('Réseau lent ou coupé : commande gardée, elle partira seule dès que le réseau revient.')
+    return { ok: false, queued: true }
+  }, [sb, staff, serveuses, load, refreshPending, sendOfflineOp])
+
+  const api = useMemo(
+    () => ({
+      staff,
+      isAdmin,
+      // Commandes affichées = base + overlay des paiements en file
+      // (Eod, 05/12) : un paiement gardé hors-ligne apparaît payé
+      // (paidQty, Reste) tant qu'il n'est pas synchronisé — sinon la
+      // serveuse pourrait l'encaisser une deuxième fois. L'overlay ne
+      // lit QUE la file : une fois l'entrée envoyée elle disparaît de
+      // la file, et la base connaît alors le paiement — pas de double
+      // comptage. Les entrées en conflit ne sont pas appliquées.
+      // Données affichées = base + overlay paiements (Phase 1) + overlay
+      // mutations (Phase 3). Les deux overlays ne lisent QUE la file :
+      // une fois l'entrée envoyée elle disparaît de la file et la base
+      // reprend la main — pas de double comptage.
+      ...applyMutationOverlay(
+        orders.map(o => applyPaymentOverlays(o, pendingPayments)),
+        expenses,
+        menu,
+        pendingMutations
+      ),
+      categories,
+      serveuses,
+      // Choix de la serveuse attributaire (à la prise de commande et dans
+      // la fenêtre « Modifier ») : admin, gérant et compte partagé Serveur.
+      // La serveuse, sur son propre compte, n'ont pas ce choix.
+      canPickServeuse:
+        staff?.role === 'admin' ||
+        staff?.role === 'gerant' ||
+        (staff?.role === 'serveur' && staff?.full_name === 'Serveur'),
+      pickServeuses: (serveuses || []).filter(s => s.full_name !== 'Serveur'),
+      tables,
+      qrTables,
+      // Articles de cuisine sous leur seuil (SQL 21) — bandeau rouge en haut.
+      lowStock,
+      loading,
+      error,
+      refresh: load,
+      beep,
+      readyAlerts,
+      dismissReady,
+      // Commandes hors-ligne en attente d'envoi (Eod, 04/12).
+      pendingOrders,
+      // Paiements hors-ligne en attente d'envoi (Eod, 05/12, phase 1).
+      pendingPayments,
+      pendingPaymentsCount: pendingPayments.length,
+      // Mutations hors-ligne en attente d'envoi (Eod, 05/12, phase 3).
+      pendingMutations,
+      pendingMutationsCount: pendingMutations.length,
+      pendingCount: pendingOrders.length + pendingPayments.length + pendingMutations.length,
+      // Lectures hors-ligne (Phase 2, 05/12) : heure de la dernière synchro
+      // réussie (null = en ligne) ; les composants affichent le bandeau.
+      offlineSince,
+      offline: offlineSince !== null,
+      refreshPending,
+      retryPending,
+      abandonPending,
+
+      /** Prise de commande par l'équipe (serveur, gérant, admin). lines = [{ id, qty, note? }]
+       *  byStaffId (optionnel) : id de la serveuse à qui attribuer la commande
+       *  (l'admin / le gérant saisit la commande à sa place). Sans lui, la
+       *  commande est attribuée à celui qui la saisit. Le paramètre p_by
+       *  n'est envoyé que si une serveuse est choisie : sans le SQL 14, un
+       *  appel avec p_by échouerait (fonction 4 arguments inconnue).
+       *  Hors-ligne (Eod, 04/12) : la commande passe par la file
+       *  (sendOfflineOrder) — elle part même sans réseau, sans doublon.
+       *  Le nom et le prix de chaque article sont joints pour le ticket
+       *  local (Lia ne les passe pas) ; le menu sert de repli.
+       *  Retour : { ok, queued, orderId? } — ok = envoyée, queued =
+       *  gardée en file (elle partira seule). */
+      placeOrder: (tableCode, lines, note, byStaffId) =>
+        sendOfflineOrder({
+          type: 'new',
+          tableCode,
+          items: lines.map(l => {
+            const m = menu.find(x => x.id === l.id)
+            return { menu_item_id: l.id, qty: l.qty, note: l.note || null, name: l.name || m?.name || 'Article', price: l.price ?? m?.price ?? 0 }
+          }),
+          note: note || null,
+          byStaffId: byStaffId || null,
+          tableLabel: (tables.find(t => t.code === tableCode)?.label) || tableCode
+        }),
+
+      /** Ajout de produits à une commande déjà lancée (serveur, gérant, admin).
+       *  staff_place_order fusionne dans la commande ouverte de la table
+       *  (place_order_core : on conflict → ajout des lignes) et crée un bon
+       *  cuisine + un ticket client avec les seuls nouveaux produits (le
+       *  total client est recalculé sur toute la commande).
+       *  On NE déduit PAS le stock ici : staff_deduct_recipe déduit TOUTES
+       *  les lignes de la commande, et les premières ont déjà été déduites
+       *  à la création — les rappeler doublerait la déduction.
+       *  Si la commande était « Prêt », elle repasse en « Attente » pour que
+       *  la cuisine prépare les nouveaux produits (place_order_core ne
+       *  remet en attente que les commandes « Servi »).
+       *  Hors-ligne (Eod, 04/12) : même file que la création
+       *  (sendOfflineOrder). Retour : { ok, queued, orderId? }. */
+      addItems: (order, lines, note) =>
+        sendOfflineOrder({
+          type: 'add',
+          tableCode: order.tableCode,
+          orderId: order.id,
+          orderStatus: order.status,
+          items: lines.map(l => {
+            const m = menu.find(x => x.id === l.id)
+            return { menu_item_id: l.id, qty: l.qty, note: l.note || null, name: l.name || m?.name || 'Article', price: l.price ?? m?.price ?? 0 }
+          }),
+          note: note || null,
+          tableLabel: order.table || order.tableCode
+        }),
+
+      setStatus: (order, nextLabel) => {
+        const status = { Attente: 'attente', Prêt: 'pret', Servi: 'servi' }[nextLabel]
+        return actQueued('Statut mis à jour', 'status', { orderId: order, status }, () =>
+          sb.rpc('staff_set_status', { p_order: order, p_status: status })
+        )
+      },
+
+      pay: (orderId, amount, method, phone) =>
+        act('Paiement enregistré', () =>
+          sb.rpc('staff_record_payment', {
+            p_order: orderId,
+            p_amount: Number(amount),
+            p_method: method,
+            p_phone: phone || null
+          })
+        ),
+
+      /** Paiement par produit, hors-ligne (Eod, 05/12, phase 1) : le
+       *  paiement est écrit en file IndexedDB AVANT l'envoi (comme les
+       *  commandes), puis envoyé immédiatement. items = [{ id, qty,
+       *  takeaway? }], payments = [{ method (libellé FR), amount, phone }].
+       *  Un produit payé « importé » coûte 60 MRU (TAKEAWAY_PRICE, SQL 19).
+       *  En ligne, rien ne change : envoi direct par RPC comme avant
+       *  (mêmes toasts, même tiroir), l'écriture en file est instantanée
+       *  et invisible, la confirmation n'attend pas la file. Hors-ligne
+       *  ou en échec, le paiement est gardé : l'overlay l'affiche comme
+       *  payé (Reste à jour, pas de double encaissement) et il partira
+       *  seul au retour du réseau, sans jamais se doubler (SQL 35,
+       *  client_ref). Le tiroir s'ouvre aussi en local : l'argent est
+       *  bien reçu, même sans réseau (pont localhost:8787 du Primax).
+       *  Retour : true = paiement pris en compte (envoyé ou gardé) —
+       *  les fenêtres se ferment ; false = refusé par la validation
+       *  (la fenêtre reste ouverte pour corriger). */
+      payItems: async (orderId, items, payments) => {
+        const order = orders.find(o => o.id === orderId)
+        const clientRef = newClientRef()
+        const payload = {
+          orderId,
+          tableCode: order?.tableCode || '',
+          tableLabel: order?.table || order?.tableCode || '',
+          byName: staff?.full_name || '',
+          items: items.map(i => {
+            const line = order?.items?.find(x => x.id === i.id)
+            return { id: i.id, qty: i.qty, takeaway: !!i.takeaway, name: line?.name || 'Article', price: line ? effUnitPrice(line) : 0 }
+          }),
+          payments: payments.map(p => ({
+            method: OP_CODE[p.method] || p.method,
+            amount: Number(p.amount),
+            phone: p.phone || null
+          }))
+        }
+        let entry
+        try {
+          entry = await enqueueGeneric({ kind: 'payment', client_ref: clientRef, payload })
+        } catch {
+          // IndexedDB indisponible (navigateur privé…) : on tente l'envoi
+          // direct, comme avant — sans file, pas de hors-ligne possible.
+          const res = await sendOfflineOp({ client_ref: clientRef, kind: 'payment', payload, tries: 0 })
+          if (res.ok) {
+            try {
+              await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+            } catch {}
+            toast('Paiement enregistré')
+            openCashDrawer()
+            return true
+          }
+          toast(friendlyError(res.error) || 'Paiement refusé.', 'error')
+          return false
+        }
+        await refreshPending()
+        // Réseau coupé : on garde le paiement en file (overlay + tiroir
+        // local), il partira seul au retour du réseau.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          openCashDrawer()
+          toast('Hors-ligne : paiement gardé, il partira seul dès que le réseau revient.')
+          return true
+        }
+        // Envoi immédiat (10 s max) — comme avant, par RPC directe.
+        const res = await sendOfflineOp({ ...entry })
+        if (res.ok) {
+          await removeGeneric(clientRef)
+          await refreshPending()
+          try {
+            await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+          } catch {
+            // Écriture réussie mais rechargement raté : l'actualisation
+            // auto (toutes les 2 s) remettra l'écran à jour.
+          }
+          toast('Paiement enregistré')
+          openCashDrawer()
+          return true
+        }
+        if (res.sessionError) {
+          // Session expirée : le paiement est gardé en file, il partira
+          // après reconnexion (le tiroir s'ouvre : l'argent est reçu).
+          openCashDrawer()
+          toast('Session expirée — verrouillez puis reconnectez-vous avec votre code, le paiement partira ensuite.', 'error')
+          return true
+        }
+        if (res.status === 400) {
+          // Refusé par la validation : il ne partira jamais — on le retire.
+          await removeGeneric(clientRef)
+          await refreshPending()
+          toast(friendlyError(res.error) || 'Paiement refusé : vérifiez les articles et réessayez.', 'error')
+          return false
+        }
+        if (res.conflict) {
+          // Article payé ailleurs entre-temps : le paiement est gardé,
+          // marqué en conflit, jamais repayé — voir « Paiements en
+          // attente » pour l'abandonner après vérification.
+          openCashDrawer()
+          await refreshPending()
+          toast('Conflit : cet article a déjà été payé ailleurs — voir « Paiements en attente ».', 'error')
+          return true
+        }
+        // Échec réseau / délai dépassé : le paiement reste en file,
+        // l'overlay l'affiche comme payé, le tiroir s'ouvre en local.
+        openCashDrawer()
+        toast('Hors-ligne : paiement gardé, il partira seul dès que le réseau revient.')
+        return true
+      },
+
+      removeOrder: (id) =>
+        actQueued('Commande supprimée', 'cancel_order', { orderId: id }, async () => {
+          const { error: e1 } = await sb.rpc('staff_delete_order', { p_order: id })
+          if (!e1) return { error: null }
+          return sb.rpc('staff_cancel_order', { p_order: id })
+        }),
+
+      /** Annuler UNE unité d'un produit (Eod, 28/11) : chaque produit a son
+       *  propre bouton « Annuler » dans la Liste paiement — un tap = une unité
+       *  en moins (staff_set_item_qty ; qty 0 = la ligne disparaît).
+       *  Le sous-total se recalcule tout seul (trigger order_items_recalc).
+       *  Ne pas utiliser pour annuler toute une commande : c'est removeOrder. */
+      setItemQty: (itemId, qty) =>
+        actQueued('Produit annulé', 'item_qty', { itemId, qty }, () =>
+          sb.rpc('staff_set_item_qty', { p_item: itemId, p_qty: qty })
+        ),
+
+      moveOrder: (id, tableCode) =>
+        actQueued('Table modifiée', 'move_order',
+          { orderId: id, tableCode, tableLabel: (tables.find(t => t.code === tableCode)?.label) || tableCode },
+          () => sb.rpc('staff_move_order', { p_order: id, p_table_code: tableCode })
+        ),
+
+      /** Changer la serveuse d'une commande déjà lancée (fenêtre « Modifier »). */
+      reassignOrder: (id, byStaffId) =>
+        actQueued('Serveuse modifiée', 'reassign_order',
+          { orderId: id, byStaffId, byName: (serveuses.find(s => s.id === byStaffId)?.full_name) || null },
+          () => sb.rpc('staff_reassign_order', { p_order: id, p_by: byStaffId })
+        ),
+
+      /** Changer la description d'une commande (fenêtre « Modifier », quand
+       *  la serveuse choisie est l'Admin — SQL 20). Une description vide
+       *  efface celle qui existe. */
+      setOrderNote: (id, note) =>
+        actQueued('Description enregistrée', 'set_note', { orderId: id, note }, () =>
+          sb.rpc('staff_set_order_note', { p_order: id, p_note: note })
+        ),
+
+      /** Clôturer la commande d'un client mensuel après son paiement de fin
+       *  de mois (SQL 22, admin / gérant). La commande reste ouverte tout
+       *  le mois sinon — elle se remplit à chaque commande du client. */
+      closeOrder: (id) =>
+        actQueued('Commande clôturée', 'close_order', { orderId: id }, () =>
+          sb.rpc('staff_close_order', { p_order: id })
+        ),
+
+      purge: async (before) => {
+        const { data, error: err } = await sb.rpc('staff_purge_history', {
+          p_before: before || new Date().toISOString()
+        })
+        if (err) return toast(err.message, 'error')
+        await load()
+        toast((data || 0) + ' commande(s) purgée(s)')
+      },
+
+      /** Effacer TOUT l'historique (Eod, 25/11) : TOUTES les commandes,
+       *  ouvertes ET fermées, avec leurs lignes et paiements (SQL 28,
+       *  staff_wipe_history, admin seulement). C'est le « reset » complet
+       *  du magasin — bouton « Tout effacer » (onglet Historique). */
+      wipeHistory: async () => {
+        const { data, error: err } = await sb.rpc('staff_wipe_history')
+        if (err) return toast(err.message, 'error')
+        await load()
+        toast((data || 0) + ' commande(s) effacée(s)')
+      },
+
+      saveDish: async (dish, id) => {
+        // Plat encore en file (créé hors-ligne, pas synchronisé) : on ne
+        // peut pas le modifier avant la synchro — son vrai id n'existe pas.
+        if (id && String(id).startsWith('local-')) {
+          toast('Plat pas encore synchronisé : réessayez quand le réseau sera revenu.', 'error')
+          return
+        }
+        let img = dish.img || ''
+        let photoDataUrl = null
+        // Photo non envoyée + hors-ligne : on ne tente pas l'upload, on
+        // met le plat en file avec la photo (needsPhoto) — l'upload se
+        // fera à la synchro, quand le réseau sera revenu.
+        if (img.startsWith('data:') && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          photoDataUrl = img
+          img = ''
+        } else {
+          try {
+            if (img.startsWith('data:')) img = await uploadPhoto(sb, img)
+          } catch (e) {
+            // Échec réseau pendant l'upload : file avec la photo.
+            if (/failed to fetch|networkerror|network request failed/i.test(e?.message || '') ||
+              (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+              photoDataUrl = img
+              img = ''
+            } else {
+              return toast('Photo refusée : ' + e.message, 'error')
+            }
+          }
+        }
+        const row = {
+          name: dish.name,
+          description: dish.desc || null,
+          category_slug: dish.cat,
+          price: Number(dish.price),
+          image_url: img || null
+        }
+        await actQueued('Plat enregistré', 'dish_save',
+          { ...row, id: id || null, needsPhoto: !!photoDataUrl, photoDataUrl },
+          () => id ? sb.from('menu_items').update(row).eq('id', id) : sb.from('menu_items').insert(row)
+        )
+      },
+
+      /** dataUrl = image carrée (PNG) ; '' ou null = rétablir l'icône par défaut. */
+      saveCategoryIcon: async (slug, dataUrl) => {
+        let url = null
+        try {
+          if (dataUrl) url = await uploadPhoto(sb, dataUrl, 'icones')
+        } catch (e) {
+          return toast('Icône refusée : ' + e.message, 'error')
+        }
+        await act('Icône enregistrée', () => sb.from('categories').update({ icon_url: url }).eq('slug', slug))
+      },
+
+      toggleDish: (dish) => {
+        // Plat encore en file : son vrai id n'existe pas — le basculement
+        // attendra la synchro (sinon il serait perdu, la file ne connaît
+        // que la création).
+        if (String(dish.id || '').startsWith('local-')) {
+          toast('Plat pas encore synchronisé : réessayez quand le réseau sera revenu.', 'error')
+          return Promise.resolve(false)
+        }
+        return actQueued(null, 'dish_toggle', { dishId: dish.id, isAvailable: !dish.on }, () =>
+          sb.from('menu_items').update({ is_available: !dish.on }).eq('id', dish.id)
+        )
+      },
+
+      deleteDish: async (id) => {
+        // Plat encore en file : on retire son entrée de la file.
+        if (String(id || '').startsWith('local-')) {
+          await removeGeneric(String(id).slice(6))
+          await refreshPending()
+          toast('Plat supprimé')
+          return true
+        }
+        return actQueued('Plat supprimé', 'dish_delete', { dishId: id }, () =>
+          sb.from('menu_items').delete().eq('id', id)
+        )
+      },
+
+      /** Plan de salle modifiable par restaurant (Pilier 5, v2.1) :
+       *  RPC security definer (admin/gérant) d'abord, écriture directe
+       *  (RLS tables_admin, admin) en repli si la RPC n'est pas installée. */
+      saveLayout: async layout => {
+        const { error: rpcErr } = await sb.rpc('staff_save_layout', { p_layout: layout })
+        if (!rpcErr) {
+          await load()
+          return true
+        }
+        const { error: sErr } = await sb.from('settings').update({ layout_json: layout }).eq('id', 1)
+        if (!sErr) {
+          await load()
+          return true
+        }
+        throw rpcErr
+      },
+
+      addTable: async (code, label, seats, zone, x, z) => {
+        const { error: rpcErr } = await sb.rpc('staff_add_table', {
+          p_code: code, p_label: label, p_seats: Number(seats), p_zone: zone, p_x: Number(x), p_z: Number(z)
+        })
+        if (rpcErr) {
+          const { error } = await sb.from('resto_tables').insert({ code, label, seats: Number(seats), zone, pos_x: Number(x), pos_z: Number(z) })
+          if (error) {
+            toast(error.message, 'error')
+            return false
+          }
+        }
+        await load()
+        toast('Table ' + code + ' ajoutée')
+        return true
+      },
+
+      renameTable: async (oldCode, code, label, seats, zone) => {
+        const { error: rpcErr } = await sb.rpc('staff_rename_table', {
+          p_old: oldCode, p_code: code, p_label: label, p_seats: Number(seats), p_zone: zone
+        })
+        if (rpcErr) {
+          const { error } = await sb
+            .from('resto_tables')
+            .update({ code, label, seats: Number(seats), zone })
+            .eq('code', oldCode)
+          if (error) {
+            toast(error.message, 'error')
+            return false
+          }
+        }
+        await load()
+        toast('Table ' + code + ' enregistrée')
+        return true
+      },
+
+      deleteTable: async code => {
+        const { error: rpcErr } = await sb.rpc('staff_delete_table', { p_code: code })
+        if (rpcErr) {
+          if (/occupée/i.test(rpcErr.message || '')) {
+            toast(rpcErr.message, 'error')
+            return false
+          }
+          const { error } = await sb.from('resto_tables').delete().eq('code', code)
+          if (error) {
+            toast(error.message, 'error')
+            return false
+          }
+        }
+        await load()
+        toast('Table ' + code + ' supprimée')
+        return true
+      },
+
+      addExpense: (label, amount) =>
+        actQueued('Dépense ajoutée', 'expense', { label, amount: Number(amount) }, () =>
+          sb.from('expenses').insert({ label, amount: Number(amount) })
+        ),
+
+      deleteExpense: async (id) => {
+        // Dépense encore en file : on retire son entrée de la file.
+        if (String(id || '').startsWith('local-')) {
+          await removeGeneric(String(id).slice(6))
+          await refreshPending()
+          return true
+        }
+        return actQueued(null, 'expense_delete', { expenseId: id }, () =>
+          sb.from('expenses').delete().eq('id', id)
+        )
+      }
+    }),
+    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince]
+  )
+
+  return <PosCtx.Provider value={api}>{children}</PosCtx.Provider>
+}
+
+/** Compresse la photo (WebP 400 px / 60 Ko max) puis l'envoie dans le bucket Storage « menu ». */
+async function uploadPhoto(sb, dataUrl, folder = 'plats') {
+  let blob = await (await fetch(dataUrl)).blob()
+  try {
+    // Les data URL déjà compressées (WebP) passent quasi telles quelles ;
+    // les anciennes (JPEG 640 px, PNG) sont recompressées ici.
+    blob = await compressImage(new File([blob], 'photo', { type: blob.type }), { maxSize: 400, maxKB: 60 })
+  } catch {
+    /* compression impossible : on envoie l'original */
+  }
+  const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'
+  const path = `${folder}/${folder}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`
+  const { error } = await sb.storage
+    .from('menu')
+    .upload(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '3600', upsert: false })
+  if (error) throw error
+  return sb.storage.from('menu').getPublicUrl(path).data.publicUrl
+}

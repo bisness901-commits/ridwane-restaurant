@@ -1,0 +1,131 @@
+{
+  "base_url": "https://cafe-dugout.pages.dev/",
+  "tables": [
+    {
+      "code": "T01",
+      "label": "Table 1",
+      "seats": 4,
+      "token": "36e4e230-0f6f-5459-951c-fd5d9653bfa1"
+    },
+    {
+      "code": "T02",
+      "label": "Table 2",
+      "seats": 4,
+      "token": "86c5cd34-5fd4-5982-894b-c4b244357864"
+    },
+    {
+      "code": "T03",
+      "label": "Table 3",
+      "seats": 4,
+      "token": "3b3f4644-b6a3-5a67-980c-bbfd6a23fb29"
+    },
+    {
+      "code": "T04",
+      "label": "Table 4",
+      "seats": 4,
+      "token": "ad75f82d-079f-52e4-95e2-888198320c91"
+    },
+    {
+      "code": "T05",
+      "label": "Table 5",
+      "seats": 4,
+      "token": "165132f8-8628-5d6a-bc7c-2b8481ddbd41"
+    },
+    {
+      "code": "T06",
+      "label": "Table 6",
+      "seats": 4,
+      "token": "d804773c-1949-557b-85a2-14545a49a7c1"
+    },
+    {
+      "code": "T07",
+      "label": "Table 7",
+      "seats": 4,
+      "token": "4fddbb27-5c26-52ab-9f8b-e71d7ceed931"
+    },
+    {
+      "code": "T08",
+      "label": "Table 8",
+      "seats": 4,
+      "token": "096feb79-167b-5eba-91fc-b19b532007d3"
+    },
+    {
+      "code": "T09",
+      "label": "Table 9",
+      "seats": 4,
+      "token": "5a610b77-32b7-5e21-99d1-6461ab733183"
+    },
+    {
+      "code": "T10",
+      "label": "Table 10",
+      "seats": 4,
+      "token": "bd02f018-4d82-5a94-a91e-15b92b699d52"
+    },
+    {
+      "code": "T11",
+      "label": "Table 11",
+      "seats": 4,
+      "token": "38a66c7e-8f92-5415-a7d6-25db3aa1e0dd"
+    },
+    {
+      "code": "T12",
+      "label": "Table 12",
+      "seats": 4,
+      "token": "d91bd517-8e47-5ba2-b22d-710dde387db5"
+    },
+    {
+      "code": "T13",
+      "label": "Table 13",
+      "seats": 4,
+      "token": "5f04bf3c-05bc-5294-9d3f-1fa9b0466946"
+    },
+    {
+      "code": "T14",
+      "label": "Table 14",
+      "seats": 4,
+      "token": "f4d831ff-8a3d-5c6a-b822-5e126e4ecbaa"
+    },
+    {
+      "code": "T15",
+      "label": "Table 15",
+      "seats": 4,
+      "token": "cf613e43-74f0-5d82-a563-db9b4811ea25"
+    },
+    {
+      "code": "T16",
+      "label": "Table 16",
+      "seats": 4,
+      "token": "62129dd2-6d1e-5c91-ad40-866917624ce5"
+    },
+    {
+      "code": "T17",
+      "label": "Table 17",
+      "seats": 4,
+      "token": "5561da6a-09d6-5e8a-86e7-f3757c1d3f18"
+    },
+    {
+      "code": "T18",
+      "label": "Table 18",
+      "seats": 4,
+      "token": "feaa27b1-40ca-58fc-9010-2215f54646b3"
+    },
+    {
+      "code": "T19",
+      "label": "Table 19",
+      "seats": 4,
+      "token": "8a5441bd-ea41-5be0-ad01-ab21671cfc52"
+    },
+    {
+      "code": "T20",
+      "label": "Table 20",
+      "seats": 4,
+      "token": "8cb01948-9713-5850-b209-5eabf7e21428"
+    },
+    {
+      "code": "EMP",
+      "label": "À emporter",
+      "seats": 1,
+      "token": "0847e496-abe0-5bb4-a074-f707f706f469"
+    }
+  ]
+}

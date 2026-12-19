@@ -1,0 +1,235 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { M, dt, rest, ticketNo } from '@/lib/config'
+import { toast } from '@/lib/toast'
+import { usePos } from './PosProvider'
+import {
+  addCourier, addZone, assignCourier, listCouriers, listOrderCouriers,
+  listZones, safeQuery, setCourierActive, updateZone
+} from '@/lib/api/pilier78'
+
+/**
+ * Livreurs & zones (Pilier 7).
+ * - Quartiers + tarifs de livraison éditables (delivery_zones).
+ * - Livreurs (nom, téléphone, actif/inactif).
+ * - Attribution d'un livreur + zone à une commande ouverte (order_courier).
+ * - Argent à ramener par livreur = somme des restes à payer des livraisons
+ *   espèces qui lui sont attribuées, moins les frais de livraison.
+ * Nécessite supabase/13_pilier78.sql.
+ */
+export default function DeliveryTab() {
+  const { orders } = usePos()
+  const [zones, setZones] = useState([])
+  const [couriers, setCouriers] = useState([])
+  const [assigns, setAssigns] = useState([])
+  const [installed, setInstalled] = useState(true)
+  const [zoneName, setZoneName] = useState('')
+  const [zoneFee, setZoneFee] = useState('')
+  const [courierName, setCourierName] = useState('')
+  const [courierPhone, setCourierPhone] = useState('')
+  const [selOrder, setSelOrder] = useState('')
+  const [selCourier, setSelCourier] = useState('')
+  const [selZone, setSelZone] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = async () => {
+    const [z, c, a] = await Promise.all([
+      safeQuery(listZones), safeQuery(listCouriers), safeQuery(listOrderCouriers)
+    ])
+    if (z === null || c === null || a === null) setInstalled(false)
+    else {
+      setInstalled(true)
+      setZones(z)
+      setCouriers(c)
+      setAssigns(a)
+    }
+  }
+  useEffect(() => { load() }, [])
+
+  const openOrders = useMemo(
+    () => orders.filter(o => !o.closed && o.status !== 'annule'),
+    [orders]
+  )
+  const byId = useMemo(() => Object.fromEntries(orders.map(o => [o.id, o])), [orders])
+  const zoneById = useMemo(() => Object.fromEntries(zones.map(z => [z.id, z])), [zones])
+  const courierById = useMemo(() => Object.fromEntries(couriers.map(c => [c.id, c])), [couriers])
+
+  /** Argent à ramener par livreur : reste espèces des commandes − frais zone. */
+  const toBringBack = useMemo(() => {
+    const map = {}
+    assigns.forEach(a => {
+      const o = byId[a.order_id]
+      if (!o) return
+      const cashPart = o.pays.filter(p => p.op === 'Espèces').reduce((s, p) => s + p.amt, 0)
+      const restCash = Math.max(0, rest(o)) + cashPart // total espèces attendu pour cette livraison
+      const fee = Number(zoneById[a.zone_id]?.fee || 0)
+      const entry = map[a.courier_id] || (map[a.courier_id] = { gross: 0, fees: 0, n: 0 })
+      entry.gross += restCash
+      entry.fees += fee
+      entry.n += 1
+    })
+    return map
+  }, [assigns, byId, zoneById])
+
+  const createZone = async () => {
+    if (!zoneName.trim() || !(Number(zoneFee) >= 0)) return toast('Quartier et tarif requis', 'error')
+    setBusy(true)
+    const row = await safeQuery(() => addZone({ name: zoneName, fee: zoneFee }))
+    setBusy(false)
+    if (row) {
+      toast('Zone ajoutée')
+      setZoneName('')
+      setZoneFee('')
+      load()
+    }
+  }
+
+  const editFee = async z => {
+    const v = window.prompt(`Tarif de livraison pour « ${z.name} » (MRU) ?`, String(z.fee))
+    if (v === null) return
+    const n = Number(v)
+    if (!(n >= 0)) return toast('Tarif invalide', 'error')
+    const ok = await safeQuery(() => updateZone(z.id, { fee: n }))
+    if (ok !== null) {
+      toast('Tarif mis à jour')
+      load()
+    }
+  }
+
+  const createCourier = async () => {
+    if (!courierName.trim()) return toast('Nom du livreur requis', 'error')
+    setBusy(true)
+    const row = await safeQuery(() => addCourier({ name: courierName, phone: courierPhone }))
+    setBusy(false)
+    if (row) {
+      toast('Livreur ajouté')
+      setCourierName('')
+      setCourierPhone('')
+      load()
+    }
+  }
+
+  const toggleCourier = async c => {
+    await safeQuery(() => setCourierActive(c.id, !c.is_active))
+    load()
+  }
+
+  const assign = async () => {
+    if (!selOrder || !selCourier) return toast('Choisissez une commande et un livreur', 'error')
+    setBusy(true)
+    const ok = await safeQuery(() => assignCourier({ orderId: selOrder, courierId: selCourier, zoneId: selZone || null }))
+    setBusy(false)
+    if (ok !== null) {
+      toast('Livreur attribué')
+      setSelOrder('')
+      load()
+    }
+  }
+
+  if (!installed) {
+    return (
+      <div className="card p-4">
+        <h2 className="serif text-xl font-bold">Livreurs & zones</h2>
+        <p className="mut mt-2 text-sm">Tables manquantes : installez <code>supabase/13_pilier78.sql</code> dans le SQL Editor Supabase, puis revenez ici.</p>
+        <button className="btn mt-3" onClick={load}>Réessayer</button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="card p-4">
+          <h2 className="serif mb-3 text-xl font-bold">Quartiers & tarifs</h2>
+          <div className="mb-3 flex gap-2">
+            <input className="inp flex-1" placeholder="Quartier (ex. Tevragh-Zeina)" value={zoneName} onChange={e => setZoneName(e.target.value)} />
+            <input type="number" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" min="0" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
+            <button className="btn gold" onClick={createZone} disabled={busy}>+ Zone</button>
+          </div>
+          <div className="space-y-1">
+            {zones.map(z => (
+              <div key={z.id} className="row">
+                <span className="flex-1 text-sm font-bold">{z.name}</span>
+                <b>{M(z.fee)}</b>
+                <button className="btn sm" onClick={() => editFee(z)}>Modifier</button>
+              </div>
+            ))}
+            {!zones.length && <p className="mut text-sm">Aucune zone. Ajoutez les quartiers livrés avec leur tarif.</p>}
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <h2 className="serif mb-3 text-xl font-bold">Livreurs</h2>
+          <div className="mb-3 flex gap-2">
+            <input className="inp flex-1" placeholder="Nom du livreur" value={courierName} onChange={e => setCourierName(e.target.value)} />
+            <input className="inp" inputMode="tel" placeholder="Téléphone" value={courierPhone} onChange={e => setCourierPhone(e.target.value)} />
+            <button className="btn gold" onClick={createCourier} disabled={busy}>+ Livreur</button>
+          </div>
+          <div className="space-y-1">
+            {couriers.map(c => (
+              <div key={c.id} className="row">
+                <span className="flex-1 text-sm font-bold">
+                  {c.name} <span className="mut font-normal">{c.phone || ''}</span>
+                  {!c.is_active && <span className="mut"> · inactif</span>}
+                </span>
+                <span className="text-sm">
+                  À ramener : <b className="gt">{M((toBringBack[c.id]?.gross || 0) - (toBringBack[c.id]?.fees || 0))}</b>
+                  <span className="mut text-xs"> ({toBringBack[c.id]?.n || 0} livraison(s))</span>
+                </span>
+                <button className="btn sm" onClick={() => toggleCourier(c)}>{c.is_active ? 'Désactiver' : 'Activer'}</button>
+              </div>
+            ))}
+            {!couriers.length && <p className="mut text-sm">Aucun livreur.</p>}
+          </div>
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <h2 className="serif mb-3 text-xl font-bold">Attribuer une livraison</h2>
+        <div className="grid gap-2 sm:grid-cols-4">
+          <select className="inp" value={selOrder} onChange={e => setSelOrder(e.target.value)}>
+            <option value="">— Commande —</option>
+            {openOrders.map(o => (
+              <option key={o.id} value={o.id}>{o.table} · {ticketNo(o)} · {M(o.subtotal)}</option>
+            ))}
+          </select>
+          <select className="inp" value={selCourier} onChange={e => setSelCourier(e.target.value)}>
+            <option value="">— Livreur —</option>
+            {couriers.filter(c => c.is_active).map(c => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          <select className="inp" value={selZone} onChange={e => setSelZone(e.target.value)}>
+            <option value="">— Zone (facultatif) —</option>
+            {zones.map(z => (
+              <option key={z.id} value={z.id}>{z.name} · {M(z.fee)}</option>
+            ))}
+          </select>
+          <button className="btn gold" onClick={assign} disabled={busy}>Attribuer</button>
+        </div>
+        <p className="mut mt-2 text-xs">« À ramener » = total espèces attendu de la livraison − frais de zone (les frais restent au livreur). Les paiements mobiles (Bankily…) arrivent directement : ils ne comptent pas dans l’argent à ramener.</p>
+      </div>
+
+      <div className="card p-4">
+        <h2 className="serif mb-3 text-xl font-bold">Livraisons attribuées</h2>
+        <div className="space-y-1 text-sm">
+          {assigns.map(a => {
+            const o = byId[a.order_id]
+            return (
+              <div key={a.order_id} className="row">
+                <span className="flex-1">
+                  {o ? `${o.table} · ${ticketNo(o)} · ${M(o.subtotal)}` : a.order_id}
+                  {a.zone_id ? ` · ${zoneById[a.zone_id]?.name || ''}` : ''}
+                </span>
+                <span className="mut text-xs">{dt(a.assigned_at)}</span>
+                <b>{courierById[a.courier_id]?.name || '—'}</b>
+              </div>
+            )
+          })}
+          {!assigns.length && <p className="mut text-sm">Aucune livraison attribuée.</p>}
+        </div>
+      </div>
+    </div>
+  )
+}

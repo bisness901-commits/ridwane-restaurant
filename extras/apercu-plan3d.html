@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Café Dugout — Plan 3D du restaurant</title>
+<style>
+:root{--bg:#00120e;--gold:#ffe433;--neon:#2dffa8;--ink:#f6ead6;--mut:#a9d6c3;--edge:rgba(45,255,168,.3);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:radial-gradient(40% 30% at 8% 4%,rgba(45,255,168,.18),transparent 70%),var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100dvh}
+.wrap{max-width:900px;margin:0 auto;padding:12px 12px 40px}
+h1{font:800 20px Georgia,serif;color:var(--gold);margin:6px 0 2px;text-shadow:0 0 10px rgba(255,228,51,.4)}
+.mut{color:var(--mut)}.sm{font-size:12px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.btn{border:1px solid var(--edge);background:rgba(0,0,0,.4);color:var(--ink);border-radius:11px;padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.btn.on,.btn.gold{background:linear-gradient(110deg,#fff27a,#ffe433 45%,#ffd000);color:#04251c;border-color:transparent;box-shadow:0 0 12px rgba(255,228,51,.45)}
+.stage{border:1px solid var(--edge);border-radius:18px;overflow:hidden;background:#04140f;box-shadow:0 0 30px rgba(45,255,168,.15)}
+svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 12px;font-size:12px;border-top:1px solid var(--edge)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.card{border:1px solid var(--edge);border-radius:14px;padding:12px;margin-top:10px;background:rgba(0,40,31,.7)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
+</style></head><body><div class="wrap">
+<h1>Plan 3D du restaurant</h1>
+<div class="mut sm">Aperçu avec des commandes d’exemple. Glissez le fond pour tourner la vue, touchez une table pour voir sa commande.</div>
+<div class="bar">
+ <button class="btn" id="bL">⟲</button><button class="btn" id="bR">⟳</button><button class="btn" id="bP">Vue de dessus</button>
+ <button class="btn" id="bZm">−</button><button class="btn" id="bZp">+</button>
+ <button class="btn" id="bE">✥ Déplacer les tables</button><button class="btn" id="bX" style="display:none">Réinitialiser</button>
+</div>
+<div class="stage"><svg id="svg" viewBox="0 0 1000 640" role="img" aria-label="Plan 3D du restaurant"></svg>
+<div class="legend" id="leg"></div></div>
+<div class="card" id="panel"></div>
+</div>
+<script>
+/**
+ * Plan 3D du restaurant — moteur léger sans dépendance (projection orthographique + tri des faces).
+ * Fonctions pures : le même fichier sert à l'app Next.js (components/pos/FloorPlan.js) et à l'aperçu.
+ * Repère : x = est-ouest, z = nord-sud, y = hauteur (en mètres).
+ */
+const VIEW_W = 1000
+const VIEW_H = 640
+
+const STATUS = {
+  libre: { label: 'Libre', color: '#d6c6a4' },
+  attente: { label: 'En préparation', color: '#ffb347' },
+  pret: { label: 'Prêt à servir', color: '#2dffa8' },
+  servi: { label: 'À encaisser', color: '#5aa9ff' }
+}
+
+const ZONES = {
+  Z1: { label: 'ZONE 1', color: '#2dffa8', tint: '#14684f', f: [-0.6, -7.4, 8.2, -0.9] },
+  Z2: { label: 'ZONE 2', color: '#5aa9ff', tint: '#1f5f8a', f: [-0.6, 0.9, 8.2, 7.4] },
+  Z3: { label: 'ZONE 3 · BORD DE ROUTE', color: '#ffb347', tint: '#8a6a1f', f: [10.2, -6.8, 13.0, 6.8] },
+  SALLE: { label: 'SALLE', color: '#ffe433', tint: '#5a3b22', f: [-14.5, -6.4, -2.5, 6.4] }
+}
+const ROAD = [14.2, -9.6, 19.4, 9.6]
+
+/** Positions par défaut : Z1 et Z2 = 3 × 3 tables, Z3 = 4 tables alignées le long de la route, salle = grille. */
+function defaultPos(code, i = 0) {
+  let m = /^Z([12])T(\d+)$/.exec(code)
+  if (m) {
+    const k = +m[2] - 1
+    return { x: 1.2 + (k % 3) * 2.8, z: (m[1] === '1' ? -6.2 : 2.2) + Math.floor(k / 3) * 1.9 }
+  }
+  m = /^Z3T(\d+)$/.exec(code)
+  if (m) return { x: 11.6, z: -4.8 + (+m[1] - 1) * 3.2 }
+  m = /^S(\d+)$/.exec(code)
+  const k = m ? +m[1] - 1 : i
+  return { x: -11.6 + (k % 3) * 3.6, z: -2.6 + Math.floor(k / 3) * 5.2 }
+}
+const zoneOf = code => {
+  const m = /^Z([123])T/.exec(code)
+  return m ? 'Z' + m[1] : 'SALLE'
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const money = n => Number(n || 0).toLocaleString('fr-FR') + ' MRU'
+const shade = (hex, k) => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+  return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`
+}
+const LIGHT = [-0.4, 0.85, -0.35]
+
+/** Caméra orthographique : yaw = rotation autour de la scène, pitch = hauteur de vue (90° = vue de dessus). */
+function camera({ yaw = 35, pitch = 48, zoom = 0.9 } = {}) {
+  const th = (yaw * Math.PI) / 180
+  const ph = (pitch * Math.PI) / 180
+  const ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ph), sp = Math.sin(ph)
+  const s = 24 * zoom
+  const cx = VIEW_W / 2, cy = VIEW_H / 2 + 24, ox = 3, oz = 0
+  return {
+    s, st, ct, sp, cp,
+    p: (x, y, z) => {
+      const dx = x - ox, dz = z - oz
+      const X = dx * ct - dz * st, Z = dx * st + dz * ct
+      return [cx + s * X, cy - s * (y * cp + Z * sp), Z * cp - y * sp] // x écran, y écran, profondeur (grand = loin)
+    },
+    /** écran -> sol (y = 0) : sert à déplacer une table à la souris / au doigt */
+    inv: (sx, sy) => {
+      const X = (sx - cx) / s, Z = (cy - sy) / (s * sp)
+      return { x: X * ct + Z * st + ox, z: -X * st + Z * ct + oz }
+    }
+  }
+}
+
+const pts = a => a.map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).join(' ')
+const flat = (cam, c, y = 0) => c.map(([x, z]) => cam.p(x, y, z))
+const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]
+const poly = (cam, c, fill, extra = '') => `<polygon points="${pts(flat(cam, c))}" fill="${fill}"${extra}/>`
+
+function box(cam, x, z, w, d, h, color, extra = '') {
+  const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2
+  const faces = [
+    { n: [1, 0, 0], v: [[x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0]] },
+    { n: [-1, 0, 0], v: [[x0, 0, z1], [x0, 0, z0], [x0, h, z0], [x0, h, z1]] },
+    { n: [0, 0, 1], v: [[x1, 0, z1], [x0, 0, z1], [x0, h, z1], [x1, h, z1]] },
+    { n: [0, 0, -1], v: [[x0, 0, z0], [x1, 0, z0], [x1, h, z0], [x0, h, z0]] }
+  ]
+  let o = ''
+  for (const f of faces) {
+    if (f.n[0] * cam.st + f.n[2] * cam.ct >= 0) continue // face tournée vers l'arrière
+    const k = 0.5 + 0.5 * Math.max(0, f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1] + f.n[2] * LIGHT[2])
+    o += `<polygon points="${pts(f.v.map(q => cam.p(...q)))}" fill="${shade(color, k)}"${extra}/>`
+  }
+  const top = [[x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1]].map(q => cam.p(...q))
+  return o + `<polygon points="${pts(top)}" fill="${shade(color, 0.95)}"${extra}/>`
+}
+
+function cyl(cam, x, z, r, h, y0, color) {
+  const [bx, by] = cam.p(x, y0, z), [tx, ty] = cam.p(x, y0 + h, z)
+  const rx = r * cam.s, ry = r * cam.s * cam.sp
+  const side = `M${(bx - rx).toFixed(1)},${by.toFixed(1)} A${rx.toFixed(1)},${ry.toFixed(1)} 0 0 0 ${(bx + rx).toFixed(1)},${by.toFixed(1)} L${(tx + rx).toFixed(1)},${ty.toFixed(1)} A${rx.toFixed(1)},${ry.toFixed(1)} 0 0 1 ${(tx - rx).toFixed(1)},${ty.toFixed(1)} Z`
+  return `<path d="${side}" fill="${shade(color, 0.68)}"/><ellipse cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${shade(color, 1)}"/>`
+}
+
+function tableSvg(cam, t, st, selected, edit) {
+  const s = STATUS[st.key]
+  const [gx, gy] = cam.p(t.x, 0, t.z)
+  const ry = cam.s * cam.sp
+  const parts = [{ d: 0, s: cyl(cam, t.x, t.z, 0.08, 0.72, 0, '#9aa7a2') }]
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + (k * Math.PI) / 2
+    const cx = t.x + Math.cos(a) * 1.05, cz = t.z + Math.sin(a) * 1.05
+    parts.push({ d: cam.p(cx, 0.25, cz)[2], s: cyl(cam, cx, cz, 0.26, 0.5, 0, '#27463d') })
+  }
+  parts[0].d = cam.p(t.x, 0.4, t.z)[2]
+  parts.push({ d: cam.p(t.x, 0.76, t.z)[2] - 0.01, s: cyl(cam, t.x, t.z, 0.68, 0.07, 0.72, s.color) })
+  parts.sort((a, b) => b.d - a.d)
+  const glow = st.key === 'libre' ? '' : `<ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(1.95 * cam.s).toFixed(1)}" ry="${(1.95 * ry).toFixed(1)}" fill="${s.color}" opacity=".22"${st.key === 'pret' ? ' class="pulse"' : ''}/>`
+  const ring = selected ? `<ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(1.75 * cam.s).toFixed(1)}" ry="${(1.75 * ry).toFixed(1)}" fill="none" stroke="#ffe433" stroke-width="3"/>` : ''
+  const dash = edit ? `<ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(1.6 * cam.s).toFixed(1)}" ry="${(1.6 * ry).toFixed(1)}" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="5 4" opacity=".8"/>` : ''
+  const hit = `<ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(1.5 * cam.s).toFixed(1)}" ry="${(1.5 * ry + 6).toFixed(1)}" fill="transparent"/>`
+  return `<g data-code="${esc(t.code)}" style="cursor:${edit ? 'grab' : 'pointer'}">${glow}${ring}${dash}${parts.map(p => p.s).join('')}${hit}</g>`
+}
+
+/** model = { cam, tables:[{code,label,x,z}], status:{code:{key,count,total}}, selected, edit } -> contenu SVG (viewBox 1000×640). */
+function renderSvg(m) {
+  const cam = camera(m.cam)
+  const f = (m.ts || 1) * Math.min(1.25, Math.max(0.85, cam.s / 24)) // taille du texte (adaptée à l'écran)
+  let g = poly(cam, rect(-19, -12, 22, 12), '#061a15')
+  const zf = k => ZONES[k].f
+  const zone = k => {
+    const [x0, z0, x1, z1] = zf(k)
+    return poly(cam, rect(x0, z0, x1, z1), ZONES[k].tint, ` fill-opacity="${k === 'SALLE' ? 0.85 : 0.4}" stroke="${ZONES[k].color}" stroke-opacity=".55" stroke-width="1.5"`)
+  }
+  g += zone('Z1') + zone('Z2') + zone('Z3') + zone('SALLE')
+  g += poly(cam, rect(-0.6, -0.9, 8.2, 0.9), '#0e3b30', ' fill-opacity=".8"') // allée centrale « c »
+  g += poly(cam, rect(...ROAD), '#262b30') + poly(cam, rect(13.6, -9.6, 14.2, 9.6), '#59615f') // route (goudron) + trottoir
+  for (let z = -9; z < 9; z += 2.4) g += poly(cam, rect(16.6, z, 16.8, z + 1.2), '#e9e2c4', ' fill-opacity=".85"')
+  if (m.edit) {
+    for (let x = -18; x <= 21; x++) g += `<polyline points="${pts(flat(cam, [[x, -11], [x, 11]]))}" stroke="#fff" stroke-opacity=".06"/>`
+    for (let z = -11; z <= 11; z++) g += `<polyline points="${pts(flat(cam, [[-18, z], [21, z]]))}" stroke="#fff" stroke-opacity=".06"/>`
+  }
+  const items = []
+  const [sx0, sz0, sx1, sz1] = zf('SALLE')
+  const scx = (sx0 + sx1) / 2, scz = (sz0 + sz1) / 2, dC = cam.p(scx, 1.2, scz)[2]
+  const wall = (x, z, w, d) => {
+    const dW = cam.p(x, 1.2, z)[2]
+    items.push({ d: dW, s: box(cam, x, z, w, d, 2.5, '#9fb3ad', dW < dC ? ' fill-opacity=".16"' : ' fill-opacity=".78"') })
+  }
+  wall(scx, sz0, sx1 - sx0, 0.25); wall(scx, sz1, sx1 - sx0, 0.25); wall(sx0, scz, 0.25, sz1 - sz0); wall(sx1, scz, 0.25, sz1 - sz0)
+  const sel = m.selected
+  for (const t of m.tables) {
+    const st = m.status[t.code] || { key: 'libre' }
+    items.push({ d: cam.p(t.x, 0.4, t.z)[2], s: tableSvg(cam, t, st, sel === t.code, m.edit) })
+  }
+  items.sort((a, b) => b.d - a.d)
+  let o = g + items.map(i => i.s).join('')
+  // étiquettes (toujours au premier plan)
+  for (const z of Object.values(ZONES)) {
+    const [x0, z0, x1, z1] = z.f
+    const c = flat(cam, rect(x0, z0, x1, z1)).sort((p, q) => q[1] - p[1])[0]
+    o += `<text x="${c[0].toFixed(1)}" y="${(c[1] + 15 * f).toFixed(1)}" text-anchor="middle" font-size="${(13 * f).toFixed(1)}" font-weight="800" letter-spacing="2" fill="${z.color}">${z.label}</text>`
+  }
+  const [rx, ry] = cam.p(16.9, 0, 9.9)
+  o += `<text x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" text-anchor="middle" font-size="${(12 * f).toFixed(1)}" font-weight="700" letter-spacing="2" fill="#9aa7a2">ROUTE · GOUDRON</text>`
+  for (const t of m.tables) {
+    const st = m.status[t.code] || { key: 'libre' }
+    const [tx, ty] = cam.p(t.x, 0.8, t.z)
+    o += `<text x="${tx.toFixed(1)}" y="${(ty + 5 * f).toFixed(1)}" text-anchor="middle" font-size="${(13 * f).toFixed(1)}" font-weight="800" fill="#0b2a22" pointer-events="none">${esc(t.label)}</text>`
+    if (st.key !== 'libre') {
+      const [bx, by] = cam.p(t.x, 2.0, t.z), c = STATUS[st.key].color
+      o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) scale(${f.toFixed(2)})" pointer-events="none"><rect x="-58" y="-38" width="116" height="36" rx="9" fill="rgba(2,24,19,.93)" stroke="${c}" stroke-width="1.6"/><text y="-23" text-anchor="middle" font-size="12" font-weight="800" fill="${c}">${esc(STATUS[st.key].label)}</text><text y="-9" text-anchor="middle" font-size="12" fill="#f6ead6">${esc(st.count)} art · ${esc(money(st.total))}</text><path d="M-5,-2 L5,-2 L0,5 Z" fill="${c}"/></g>`
+    }
+  }
+  return `<defs><style>.pulse{animation:pl 1.3s ease-in-out infinite}@keyframes pl{50%{opacity:.08}}</style></defs>` + o
+}
+
+/** Statut de chaque table à partir des commandes ouvertes de l'app (mapOrder). */
+function tableStatus(orders) {
+  const by = {}
+  for (const o of orders || []) {
+    if (o.closed || o.status === 'annule' || !o.tableCode) continue
+    if (by[o.tableCode] && by[o.tableCode].t > o.t) continue
+    by[o.tableCode] = {
+      key: o.status === 'pret' ? 'pret' : o.status === 'servi' ? 'servi' : 'attente',
+      count: (o.items || []).reduce((a, i) => a + i.qty, 0),
+      total: o.subtotal, paid: o.paid, rest: Math.max(0, o.subtotal - o.paid), order: o, t: o.t
+    }
+  }
+  return by
+}
+
+const NAMES={};const T=[];
+for(let i=1;i<=9;i++)T.push({code:'Z1T'+i,label:'Z1·'+i});
+for(let i=1;i<=9;i++)T.push({code:'Z2T'+i,label:'Z2·'+i});
+for(let i=1;i<=4;i++)T.push({code:'Z3T'+i,label:'Z3·'+i});
+for(let i=1;i<=6;i++)T.push({code:'S'+i,label:'S'+i});
+const POS={};T.forEach((t,i)=>POS[t.code]=defaultPos(t.code,i));
+const MENU=[['Cascroute poulet',90],['Café au lait',40],['Burger Dugout',150],['Thé à la menthe',25],['Jus de Bissap',50]];
+const ST={};
+const mkOrder=(code,key,items)=>{ST[code]={key,count:items.reduce((a,i)=>a+i[1],0),total:items.reduce((a,i)=>a+i[1]*i[2],0),items}};
+mkOrder('Z1T3','attente',[['Cascroute poulet',2,90],['Café au lait',1,40]]);
+mkOrder('Z2T5','pret',[['Burger Dugout',1,150],['Jus de Bissap',1,50]]);
+mkOrder('Z3T2','servi',[['Thé à la menthe',2,25]]);
+mkOrder('S2','attente',[['Cascroute poulet',3,90]]);
+let cam={yaw:35,pitch:48,zoom:.9},edit=false,sel=null,drag=null;
+const $=s=>document.querySelector(s),svg=$('#svg');
+const ts=()=>Math.max(1,Math.min(2.4,1000/svg.getBoundingClientRect().width*.8));
+const model=()=>({ts:ts(),cam,tables:T.map(t=>({...t,x:POS[t.code].x,z:POS[t.code].z})),status:ST,selected:sel,edit});
+function panel(){const p=$('#panel');if(!sel){p.innerHTML='<b>Touchez une table</b><div class="mut sm">Les tables se remplissent en temps réel dès qu’une commande est envoyée.</div>';return}
+ const t=T.find(x=>x.code===sel),s=ST[sel];
+ p.innerHTML='<b style="font-size:17px">Table '+t.label+'</b> <span class="mut sm">'+(zoneOf(sel)==='SALLE'?'Salle':'Zone '+zoneOf(sel)[1])+'</span>'+
+  (s?'<div style="margin:6px 0;color:'+STATUS[s.key].color+';font-weight:800">'+STATUS[s.key].label+'</div>'+s.items.map(i=>'<div class="row"><span>'+i[1]+' × '+i[0]+'</span><b>'+(i[1]*i[2]).toLocaleString('fr-FR')+' MRU</b></div>').join('')+'<div class="row"><b>Total</b><b style="color:var(--gold)">'+s.total.toLocaleString('fr-FR')+' MRU</b></div>':'<div class="mut" style="margin:6px 0">Table libre.</div>')+
+  '<div class="bar">'+(s?'<button class="btn" data-a="next">'+(s.key==='attente'?'Marquer prêt':s.key==='pret'?'Marquer servi':'Encaisser')+'</button>':'<button class="btn gold" data-a="new">Prendre une commande</button>')+'</div>'}
+function draw(){svg.innerHTML=renderSvg(model());panel();$('#bE').classList.toggle('on',edit);$('#bX').style.display=edit?'':'none';$('#bP').classList.toggle('on',cam.pitch>80)}
+$('#leg').innerHTML=Object.values(STATUS).map(s=>'<span><i style="background:'+s.color+'"></i>'+s.label+'</span>').join('');
+$('#bL').onclick=()=>{cam.yaw-=30;draw()};$('#bR').onclick=()=>{cam.yaw+=30;draw()};
+$('#bZp').onclick=()=>{cam.zoom=Math.min(2.2,cam.zoom*1.2);draw()};$('#bZm').onclick=()=>{cam.zoom=Math.max(.45,cam.zoom/1.2);draw()};
+$('#bP').onclick=()=>{cam.pitch=cam.pitch>80?48:90;draw()};
+$('#bE').onclick=()=>{edit=!edit;draw()};
+$('#bX').onclick=()=>{T.forEach((t,i)=>POS[t.code]=defaultPos(t.code,i));draw()};
+$('#panel').onclick=e=>{const a=e.target.dataset.a;if(!a)return;
+ if(a==='new'){const it=[MENU[Math.floor(Math.random()*MENU.length)],MENU[Math.floor(Math.random()*MENU.length)]];mkOrder(sel,'attente',it.map(m=>[m[0],1+Math.floor(Math.random()*2),m[1]]))}
+ else{const s=ST[sel];if(s.key==='attente')s.key='pret';else if(s.key==='pret')s.key='servi';else delete ST[sel]}draw()};
+const pt=e=>{const r=svg.getBoundingClientRect();return[(e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*640/r.height]};
+const ptrs=new Map();let g=null;
+svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()];g={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:cam.zoom};return}
+ const hit=e.target.closest&&e.target.closest('[data-code]'),[sx,sy]=pt(e);
+ if(hit&&edit){const c=hit.dataset.code,w=camera(cam).inv(sx,sy);g={k:'move',c,ox:POS[c].x-w.x,oz:POS[c].z-w.z,moved:false}}
+ else if(hit)g={k:'tap',c:hit.dataset.code};else g={k:'rot',x:e.clientX,yaw:cam.yaw,moved:false}});
+svg.addEventListener('pointermove',e=>{if(!g)return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(g.k==='pinch'&&ptrs.size===2){const[a,b]=[...ptrs.values()];cam.zoom=Math.max(.45,Math.min(2.2,g.z*Math.hypot(a[0]-b[0],a[1]-b[1])/g.d));draw()}
+ else if(g.k==='rot'){if(Math.abs(e.clientX-g.x)>4)g.moved=true;if(g.moved){cam.yaw=g.yaw+(e.clientX-g.x)*.4;draw()}}
+ else if(g.k==='move'){const[sx,sy]=pt(e),w=camera(cam).inv(sx,sy);g.moved=true;
+  POS[g.c]={x:Math.max(-17,Math.min(19,Math.round((w.x+g.ox)*4)/4)),z:Math.max(-10,Math.min(10,Math.round((w.z+g.oz)*4)/4))};draw()}});
+const up=e=>{ptrs.delete(e.pointerId);if(!g)return;
+ if(g.k==='tap'){sel=g.c;draw()}else if(g.k==='rot'&&!g.moved){sel=null;draw()}if(ptrs.size===0)g=null};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',e=>{e.preventDefault();cam.zoom=Math.max(.45,Math.min(2.2,cam.zoom*(e.deltaY<0?1.1:.9)));draw()},{passive:false});
+draw();
+</script></body></html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Café Dugout — Aperçu de l’espace équipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&display=swap">
+<style>
+:root{--bg:#00120e;--card:rgba(0,40,31,.78);--gold:#ffe433;--neon:#2dffa8;--ink:#f6ead6;--mut:#a9d6c3;--edge:rgba(45,255,168,.3);--red:#ff6b6b;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(40% 30% at 8% 4%,rgba(45,255,168,.2),transparent 70%),radial-gradient(45% 35% at 95% 90%,rgba(255,228,51,.12),transparent 70%),var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100dvh}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 90px}
+.serif{font-family:"Playfair Display",Georgia,serif}
+h1{font-size:20px;margin:6px 0 2px}
+.mut{color:var(--mut)}.sm{font-size:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.btn{border:1px solid var(--edge);background:rgba(0,0,0,.35);color:var(--ink);border-radius:12px;padding:9px 13px;font-weight:700;font-size:14px;white-space:nowrap;cursor:pointer}
+.btn.s{padding:6px 10px;font-size:12px;border-radius:10px}
+.btn.on,.btn.gold{background:linear-gradient(110deg,#fff27a,#ffe433 45%,#ffd000);color:#04251c;border-color:transparent;box-shadow:0 0 14px rgba(255,228,51,.5)}
+.btn.red{color:var(--red);border-color:rgba(255,107,107,.5)}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:12px;margin:10px 0;box-shadow:0 0 22px rgba(45,255,168,.1)}
+.app{border:1px solid var(--edge);border-radius:20px;overflow:hidden;box-shadow:0 0 40px rgba(45,255,168,.18);background:rgba(0,0,0,.25)}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--edge);background:rgba(0,30,24,.9)}
+.logo{width:34px;height:34px;border-radius:50%;background:#002d2a;box-shadow:0 0 0 2px var(--gold);display:grid;place-items:center;font-size:17px}
+.role{margin-left:auto;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--neon);color:var(--neon);font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--edge);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.body{padding:10px 12px 14px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--edge);border-radius:12px;margin:7px 0;background:rgba(0,0,0,.25);flex-wrap:wrap}
+.grow{flex:1;min-width:0}.b{font-weight:800}.gt{color:var(--gold);text-shadow:0 0 10px rgba(255,228,51,.5)}
+.grid{display:grid;gap:8px}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}
+.kpi{text-align:center}.kpi b{display:block;font-size:20px}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;font-weight:800}
+.att{background:rgba(255,179,71,.18);color:#ffb347}.pre{background:rgba(45,255,168,.18);color:var(--neon)}
+.ico{width:58px;height:58px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);background:#002d2a;display:grid;place-items:center;font-size:26px;margin:0 auto 6px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:110px;padding-top:6px}.bars i{flex:1;background:linear-gradient(var(--neon),#00c98d);border-radius:6px 6px 0 0;position:relative;min-height:6px}
+.bars i span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut);font-style:normal}
+.cta{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(0,30,24,.95);border:1px solid var(--edge)}
+.pin{width:100%;text-align:center;font-size:22px;letter-spacing:.35em;padding:12px;border-radius:12px;border:1px solid var(--edge);background:rgba(0,0,0,.4);color:var(--ink)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;place-items:center;padding:16px;z-index:9}.modal.on{display:grid}
+.paper{background:#fff;color:#000;width:min(300px,100%);padding:14px 14px 18px;font:13px/1.35 ui-monospace,"Courier New",monospace;border-radius:4px;box-shadow:0 10px 40px #000}
+.paper hr{border:0;border-top:1px dashed #000;margin:7px 0}.paper .t{font-size:26px;font-weight:800}.paper .l{font-size:16px;font-weight:800}
+.note{border:1px dashed var(--edge);border-radius:12px;padding:8px 10px;font-size:12.5px;color:var(--mut);margin:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="serif gt">Café DUGOUT — espace équipe</h1>
+  <div class="mut sm">Aperçu illustratif avec des données d’exemple. Choisissez un profil pour voir ce que chaque rôle voit.</div>
+  <div class="chips" id="roles"></div>
+  <div class="note" id="can"></div>
+  <div id="stage"></div>
+</div>
+<div class="modal" id="modal" onclick="this.classList.remove('on')">
+  <div class="paper" onclick="event.stopPropagation()">
+    <div style="text-align:center;font-weight:800;font-size:17px">Café DUGOUT</div>
+    <div style="text-align:center;font-size:11px">BON DE COMMANDE</div><hr>
+    <div class="t" id="tkT">TABLE 5</div><div>N° CD-0013</div><div>07/11/2026 14:41</div>
+    <div>Pris par : <b id="tkBy">Serveur</b></div><hr>
+    <div class="l">2 × Cascroute poulet</div><div>» sans oignon</div>
+    <div class="l">1 × Café au lait</div><div class="l">1 × Thé à la menthe</div><hr>
+    <div style="text-align:center;font-size:11px">— fin du bon —</div>
+  </div>
+  <div class="mut sm" style="position:absolute;bottom:18px;text-align:center;width:100%">Appuyez n’importe où pour fermer</div>
+</div>
+<script>
+const R={
+ admin:{l:'Admin',t:['new','orders','kds','hist','stock','kstock','stats','menu'],c:'Accès complet : commandes, encaissement, cuisine, historique, stock Magasin et stock Cuisine, statistiques, menu et icônes.'},
+ gerant:{l:'Gérant',t:['new','orders','kds','hist','stock','kstock'],c:'Prend les commandes, encaisse, gère le stock Magasin (entrées, envois vers la cuisine) et voit le stock Cuisine. Pas de statistiques ni de menu.'},
+ serveur:{l:'Serveur',t:['new','orders','kds','hist'],c:'Prend les commandes et encaisse. Pas d’inventaire, de statistiques ni de menu.'},
+ cuisine:{l:'Cuisine',t:['orders','kds','kstock','hist'],c:'Voit les commandes (Attente ↔ Prêt) et gère SON stock Cuisine : utilisé, perte, casse, comptage. Ne voit pas le magasin, ne peut ni commander ni encaisser.'}
+};
+const TL={new:'Nouvelle commande',orders:'Commandes',kds:'Écran Cuisine',hist:'Historique',stock:'Stock Magasin',kstock:'Stock Cuisine',stats:'Statistiques',menu:'Menu & Produits'};
+let role='admin',tab='new',login=false;
+const $=s=>document.querySelector(s);
+const MRU=n=>n.toLocaleString('fr-FR')+' MRU';
+const pay=()=>role!=='cuisine';
+function roles(){ $('#roles').innerHTML=`<button class="btn ${login?'on':''}" onclick="login=true;location.hash='connexion';draw()">Connexion</button>`+Object.keys(R).map(k=>`<button class="btn ${!login&&role===k?'on':''}" onclick="role='${k}';tab=R[role].t[0];login=false;location.hash='${k}';draw()">${R[k].l}</button>`).join('');
+  $('#can').textContent=login?'Écran de connexion : on choisit son profil, puis on saisit son mot de passe.':R[role].c }
+function frame(inner){ return `<div class="app"><div class="bar"><span class="logo">⚽</span><b class="serif">Café DUGOUT</b><span class="role">${R[role].l}</span></div>
+ <div class="tabs">${R[role].t.map(t=>`<button class="btn s ${t===tab?'on':''}" onclick="tab='${t}';draw()">${TL[t]}</button>`).join('')}</div>
+ <div class="body"><div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px"><button class="btn s on">🖨 Impression auto : ON</button><button class="btn s" onclick="tk()">Test</button></div>${inner}</div></div>` }
+function tk(t){ $('#tkT').textContent=t||'TEST'; $('#tkBy').textContent=R[role].l+' ('+R[role].l+')'; $('#modal').classList.add('on') }
+const V={
+ login:()=>`<div class="app"><div class="body" style="padding:22px 16px"><div style="text-align:center"><span class="logo" style="margin:0 auto 8px;width:56px;height:56px;font-size:28px">⚽</span><div class="serif gt" style="font-size:22px;font-weight:800">Café DUGOUT</div><div class="mut sm">Espace équipe</div></div>
+  <div class="mut sm" style="margin:16px 0 6px">Profil</div><div class="grid g2">${Object.keys(R).map((k,i)=>`<button class="btn ${i===2?'on':''}">${R[k].l}</button>`).join('')}</div>
+  <div class="mut sm" style="margin:14px 0 6px">Mot de passe</div><div class="pin">••••••</div><button class="btn gold" style="width:100%;margin-top:12px">Entrer</button>
+  <div class="mut sm" style="text-align:center;margin-top:10px;text-decoration:underline">Utiliser un compte email</div></div></div>`,
+ new:()=>`<div class="card"><div class="b serif" style="font-size:17px">1. Table</div><div class="chips" style="flex-wrap:wrap;overflow:visible">${[1,2,3,4,5,6,7,8].map(n=>`<button class="btn s ${n===5?'on':''}">T${String(n).padStart(2,'0')}</button>`).join('')}<button class="btn s">À emporter</button></div></div>
+  <div class="card"><div class="b serif" style="font-size:17px">2. Plats</div><div class="chips"><button class="btn s on">Tout</button><button class="btn s">Petit déjeuner</button><button class="btn s">Cascroute</button><button class="btn s">Snack</button><button class="btn s">Boissons</button></div>
+  ${[['Cascroute poulet',90,2],['Café au lait',40,1],['Thé à la menthe',25,1],['Burger Dugout',150,0]].map(d=>`<div class="row"><div class="grow"><div class="b">${d[0]}</div><div class="mut sm">${MRU(d[1])}</div></div>${d[2]?`<button class="btn s">−</button><b>${d[2]}</b>`:''}<button class="btn s gold">+</button></div>`).join('')}</div>
+  <div class="cta"><div><div class="mut sm">Table T05</div><b class="gt">4 articles · 245 MRU</b></div><button class="btn gold" onclick="tk('TABLE 5')">Envoyer la commande</button></div>`,
+ orders:()=>[['Table 3','CD-0012','Attente','att',[['2 × Cascroute poulet',180],['1 × Café noir',30]],'14:32'],['Table 7','CD-0011','Prêt','pre',[['1 × Burger Dugout',150],['1 × Jus de Bissap',50]],'14:20'],['À emporter','CD-0010','Attente','att',[['3 × Beignets sucrés',120]],'14:12']].map(o=>`<div class="card"><div style="display:flex;gap:8px;align-items:center"><b class="serif" style="font-size:17px">${o[0]}</b><span class="mut sm">${o[1]} · ${o[5]}</span><span class="pill ${o[3]}" style="margin-left:auto">${o[2]}</span></div>
+  ${o[4].map(i=>`<div class="row" style="margin:5px 0"><span class="grow">${i[0]}</span><span>${MRU(i[1])}</span></div>`).join('')}
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><b class="gt">${MRU(o[4].reduce((a,i)=>a+i[1],0))}</b><span style="margin-left:auto"></span><button class="btn s">${o[2]==='Prêt'?'Servi ›':'Prêt ›'}</button><button class="btn s" onclick="tk('${o[0].toUpperCase()}')">🖨</button>${pay()?'<button class="btn s gold">Payer</button><button class="btn s">✎</button>':''}</div></div>`).join(''),
+ kds:()=>`<div class="grid g2">${[['Table 3','Attente','14:32',['2 × Cascroute poulet','1 × Café noir']],['À emporter','Attente','14:12',['3 × Beignets sucrés']],['Table 7','Prêt','14:20',['1 × Burger Dugout','1 × Jus de Bissap']]].map(k=>`<div class="card" style="margin:0"><div class="b serif">${k[0]} <span class="pill ${k[1]==='Prêt'?'pre':'att'}">${k[1]}</span></div><div class="mut sm">${k[2]}</div>${k[3].map(x=>`<div class="b" style="margin:4px 0">${x}</div>`).join('')}<button class="btn s ${k[1]==='Prêt'?'':'gold'}" style="margin-top:6px;width:100%">${k[1]==='Prêt'?'← Remettre en attente':'Marquer prêt ✓'}</button></div>`).join('')}</div>`,
+ hist:()=>`<div class="grid g3"><div class="card kpi" style="margin:0"><b class="gt">9</b><span class="mut sm">Commandes</span></div><div class="card kpi" style="margin:0"><b class="gt">1 840</b><span class="mut sm">MRU encaissés</span></div><div class="card kpi" style="margin:0"><b class="gt">204</b><span class="mut sm">Panier moyen</span></div></div>
+  ${[['CD-0009','Table 2','Bankily',210],['CD-0008','Table 5','Espèces',95],['CD-0007','Table 1','Sedad',320],['CD-0006','À emporter','Click',60]].map(h=>`<div class="row"><div class="grow"><div class="b">${h[1]} · ${h[0]}</div><div class="mut sm">${h[2]}</div></div><b>${MRU(h[3])}</b><button class="btn s" onclick="tk('${h[1].toUpperCase()}')">🖨</button></div>`).join('')}`,
+ stock:()=>`<div class="note" style="margin-top:0">Le <b>grand stock</b> : achats et envois. Un envoi vers la cuisine retire d’ici et ajoute au stock Cuisine.</div><div class="grid g3"><div class="card kpi" style="margin:0"><b class="gt">12</b><span class="mut sm">Articles</span></div><div class="card kpi" style="margin:0"><b style="color:var(--red)">2</b><span class="mut sm">Stock bas</span></div><div class="card kpi" style="margin:0"><b class="gt">3</b><span class="mut sm">Envois cuisine / jour</span></div></div>
+  <div class="chips" style="margin-top:8px"><button class="btn s on">Stock</button><button class="btn s">↓ Entrée</button><button class="btn s">→ Vers la cuisine</button><button class="btn s">Historique</button></div>
+  ${[['Café en grains','24 kg','4,5 kg',0],['Lait','6 L','2 L',1],['Poulet','60 kg','8 kg',0],['Pain','120 unité','25 unité',0],['Sucre','40 kg','3 kg',0]].map(s=>`<div class="row"><div class="grow"><div class="b">${s[0]} ${s[3]?'<span class="pill" style="background:rgba(255,90,90,.2);color:#ff8c8c">Stock bas</span>':''}</div><div class="mut sm">Cuisine : ${s[2]}</div></div><b class="gt" ${s[3]?'style="color:var(--red)"':''}>${s[1]}</b><button class="btn s">↓</button><button class="btn s">→ Cuisine</button><button class="btn s">Compter</button></div>`).join('')}`,
+ kstock:()=>`<div class="note" style="margin-top:0">Le <b>stock de travail</b> de la cuisine. Il se remplit par les envois du magasin${role==='cuisine'?' (vous ne voyez pas le stock du magasin)':''}.</div><div class="grid g2"><div class="card kpi" style="margin:0"><b class="gt">5</b><span class="mut sm">Articles en cuisine</span></div><div class="card kpi" style="margin:0"><b style="color:var(--red)">1</b><span class="mut sm">Stock bas</span></div></div>
+  <div class="chips" style="margin-top:8px"><button class="btn s on">Stock cuisine</button><button class="btn s">Historique</button></div>
+  ${[['Café en grains','4,5 kg',0],['Lait','2 L',1],['Poulet','8 kg',0],['Pain','25 unité',0],['Sucre','3 kg',0]].map(s=>`<div class="row"><div class="grow"><div class="b">${s[0]} ${s[2]?'<span class="pill" style="background:rgba(255,90,90,.2);color:#ff8c8c">Stock bas</span>':''}</div></div><b class="gt" ${s[2]?'style="color:var(--red)"':''}>${s[1]}</b><button class="btn s">− Utilisé</button><button class="btn s">Compter</button>${role!=='cuisine'?'<button class="btn s">Seuil</button>':''}</div>`).join('')}
+  <div class="card"><div class="b">− Utilisé : Lait</div><div class="chips"><button class="btn s on">Utilisé</button><button class="btn s">Perte</button><button class="btn s">Casse</button></div><div class="mut sm">Quantité : 1 L · enregistre et retire du stock cuisine</div></div>`,
+ stats:()=>`<div class="grid g3"><div class="card kpi" style="margin:0"><b class="gt">1 840</b><span class="mut sm">CA du jour</span></div><div class="card kpi" style="margin:0"><b class="gt">9</b><span class="mut sm">Commandes</span></div><div class="card kpi" style="margin:0"><b class="gt">204</b><span class="mut sm">Panier moyen</span></div></div>
+  <div class="card"><div class="b serif">7 derniers jours (MRU)</div><div class="bars" style="margin-bottom:22px">${[[1200,'Lun'],[1500,'Mar'],[900,'Mer'],[1750,'Jeu'],[2100,'Ven'],[2600,'Sam'],[1840,'Dim']].map(d=>`<i style="height:${d[0]/26}%"><span>${d[1]}</span></i>`).join('')}</div></div>
+  <div class="card"><div class="b serif" style="margin-bottom:6px">Paiements</div>${[['Bankily',42],['Espèces',31],['Sedad',17],['Click',10]].map(p=>`<div class="row" style="margin:4px 0"><span class="grow">${p[0]}</span><b>${p[1]} %</b></div>`).join('')}</div>`,
+ menu:()=>`<div class="card"><div class="b serif" style="margin-bottom:8px">Icônes des rubriques (haut du menu client)</div><div class="grid" style="grid-template-columns:repeat(4,1fr);text-align:center">${[['☕','Petit déj.'],['🥖','Cascroute'],['🍰','Salle sucrée'],['🍔','Snack']].map(i=>`<div><div class="ico">${i[0]}</div><div class="sm">${i[1]}</div><button class="btn s" style="margin-top:4px">Changer</button></div>`).join('')}</div></div>
+  ${[['Cascroute poulet','Cascroute',90,1],['Burger Dugout','Snack',150,1],['Gâteau du jour','Salle sucrée',60,0],['Café noir','Boissons',30,1]].map(m=>`<div class="row"><div class="ico" style="width:44px;height:44px;margin:0;font-size:18px">📷</div><div class="grow"><div class="b">${m[0]}</div><div class="mut sm">${m[1]} · ${MRU(m[2])}</div></div><button class="btn s ${m[3]?'on':''}">${m[3]?'Disponible':'Masqué'}</button><button class="btn s">Photo</button><button class="btn s red">×</button></div>`).join('')}`
+};
+function draw(){ roles(); $('#stage').innerHTML=login?V.login():frame(V[tab]()); const t=$('.tabs'),x=t&&t.querySelector('.on'); if(x) t.scrollLeft=x.offsetLeft-t.clientWidth/2+x.offsetWidth/2 }
+function fromHash(){const h=location.hash.slice(1);if(R[h]){role=h;tab=R[h].t[0];login=false}else if(h==='connexion'){login=true}}
+window.addEventListener('hashchange',()=>{fromHash();draw()});
+fromHash();draw();
+</script>
+</body>
+</html>
