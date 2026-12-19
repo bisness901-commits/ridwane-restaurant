@@ -466,27 +466,6 @@ export default function NewOrderTab({ onDone, onNavigate }) {
           min-w-0 : la colonne des plats peut se rétrécir au lieu de
           pousser le récap dehors (le défilement horizontal est bloqué :
           body overflow-x:clip). */}
-      {/* Bannière validée par Eod (19/12) : Petit déjeuner + Menu Premium 350. */}
-      <section className="rw-banner">
-        <div className="rw-banner-text">
-          <span className="chip">♛ PETIT DÉJEUNER</span>
-          <h2>Petit déjeuner<br />Saveurs, Qualité, <em>Accueil</em></h2>
-          <p>Des ingrédients frais et des recettes faites avec passion, chaque matin, pour bien commencer votre journée.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn gold" onClick={() => setCat('formules')}>Voir le Menu →</button>
-            <button type="button" className="btn" onClick={() => setCat('formules')}>% Nos Offres</button>
-          </div>
-        </div>
-        <div className="rw-banner-img">
-          <img src="/produits/croissant.webp" alt="Petit déjeuner Ridwane" />
-          <div className="rw-premium">
-            <div>♛ Menu Premium</div>
-            <b>350</b> <span>MRU</span>
-            <div className="text-xs">Petit déjeuner complet</div>
-            <button type="button" className="btn mt-2" onClick={() => setCat('formules')}>Commander →</button>
-          </div>
-        </div>
-      </section>
       <div className="pos-order-grid grid gap-4">
         {/* Colonne Menus D'ABORD, puis le bouton Table en dessous
             (Eod, 26/11) — en entrant on voit le menu directement, sans

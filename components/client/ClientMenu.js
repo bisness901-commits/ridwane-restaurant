@@ -402,7 +402,9 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         <section aria-label="Notre menu" className="mb-5">
           <h3 className="serif mb-3 text-xl font-bold">Notre menu</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <article className="card p-4" style={{ border: '1px solid var(--gold)' }}>
+            <article className="card overflow-hidden" style={{ border: '1px solid var(--gold)' }}>
+              <img src="/produits/menu-basic.webp" alt="Menu Basic — petit déjeuner" loading="lazy" className="h-40 w-full object-cover" />
+              <div className="p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <h4 className="serif text-lg font-bold">Menu Basic — petit déjeuner</h4>
                 <span className="gt text-lg font-bold">180 MRU</span>
@@ -411,8 +413,11 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                 Café au choix, crêpe chocolat, jus d&apos;orange ou Zrig, pain chocolat,
                 croissant, pain normal, omelette, miel, petit beurre, petit confiture.
               </p>
+              </div>
             </article>
-            <article className="card p-4" style={{ border: '1px solid var(--gold)' }}>
+            <article className="card overflow-hidden" style={{ border: '1px solid var(--gold)' }}>
+              <img src="/produits/menu-premium.webp" alt="Menu Premium — grand petit déjeuner complet" loading="lazy" className="h-40 w-full object-cover" />
+              <div className="p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <h4 className="serif text-lg font-bold">Menu Premium — grand petit déjeuner complet</h4>
                 <span className="gt text-lg font-bold">350 MRU</span>
@@ -423,6 +428,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                 fondant au chocolat, crêpe au choix, datte, miel, petit confiture,
                 petit beurre, yaourt, salade de fruit, oeuf.
               </p>
+              </div>
             </article>
           </div>
         </section>

@@ -66,7 +66,7 @@ ACTIONS (une seule par réponse) :
 - {"type":"order_status","table":"S8"} — détail de la commande d'une table (plats, payé, reste).
 - {"type":"stats_today"} — chiffres du jour (admin / gérant seulement).
 - {"type":"tables_free"} — tables sans commande ouverte.
-- {"type":"goto","tab":"orders"} — aller à un onglet : new, orders, paylist, hist, stock, kstock, inventory, stats, menu, kds, closing, salle3d, recipes, accounting, qr, delivery.
+- {"type":"goto","tab":"orders"} — aller à un onglet : new, orders, paylist, hist, stock, kstock, inventory, stats, menu, kds, closing, recipes, accounting, qr, delivery.
 - {"type":"add_dish","name":"Jus mangue","price":100,"category":"jus"} — ajouter un plat au menu (admin seulement ; pour une serveuse ou la cuisine, renvoie "forbidden"). "name" = nom du plat, "price" = prix en MRU (nombre), "category" = slug EXACT de la catégorie (ex. "jus", "cafe", "the", "boissons", "manger", "chicha"). Nom, prix et rubrique doivent être explicites, sinon renvoie "question".
 - {"type":"question","text":"..."} — UNE SEULE question claire quand il manque une info (table, plat, moyen, quantité) ou quand c'est ambigu. Ex. : "Pour quelle table ?" / "Tu veux payer en espèces ou par Bankily ?"
 - {"type":"answer","text":"..."} — répondre à une question simple en français, en utilisant UNIQUEMENT le contexte (ex. prix d'un plat, tables libres). Pas d'action.

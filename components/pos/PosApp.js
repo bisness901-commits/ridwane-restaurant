@@ -17,7 +17,6 @@ import QrTab from './QrTab'
 import StockTab from './StockTab'
 import KitchenStockTab from './KitchenStockTab'
 import InventoryTab from './InventoryTab'
-import FloorPlan3D from './FloorPlan3D'
 import DeliveryTab from './DeliveryTab'
 import ClosingTab from './ClosingTab'
 import AccountingTab from './AccountingTab'
@@ -25,7 +24,7 @@ import RecipesTab from './RecipesTab'
 import SyncBadge from './SyncBadge'
 import { snapshotAge } from '@/lib/offline/cache'
 
-const ICONS = { new: 'plate', orders: 'box', paylist: 'chart', kds: 'chef', hist: 'clock', stats: 'chart', menu: 'fork', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', salle3d: 'table', delivery: 'chef', closing: 'lock', accounting: 'chart', recipes: 'box' }
+const ICONS = { new: 'plate', orders: 'box', paylist: 'chart', kds: 'chef', hist: 'clock', stats: 'chart', menu: 'fork', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', delivery: 'chef', closing: 'lock', accounting: 'chart', recipes: 'box' }
 
 // Mode d'affichage : Auto suit la largeur de l'écran ; Téléphone /
 // Tablette / Grand écran forcent la mise en page, quel que soit l'écran
@@ -189,7 +188,6 @@ export default function PosApp({ onBackToMenu }) {
         {tab === 'kstock' && can(staff?.role, 'k') && <KitchenStockTab />}
         {tab === 'inventory' && can(staff?.role, 'm') && <InventoryTab />}
         {tab === 'qr' && can(staff?.role, 'a') && <QrTab />}
-        {tab === 'salle3d' && can(staff?.role, 'm') && <FloorPlan3D />}
         {tab === 'delivery' && can(staff?.role, 'm') && <DeliveryTab />}
         {tab === 'closing' && can(staff?.role, 'm') && <ClosingTab ownerPhone="" />}
         {tab === 'accounting' && can(staff?.role, 'a') && <AccountingTab />}
