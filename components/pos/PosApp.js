@@ -43,6 +43,7 @@ export default function PosApp({ onBackToMenu }) {
   const [tab, setTab] = useState(() => (can(staff?.role, 'o') ? 'new' : 'orders'))
   const [busy, setBusy] = useState(false)
   const [displayMode, setDisplayMode] = useState('auto')
+  const [topQ, setTopQ] = useState('')
   useEffect(() => {
     try {
       const saved = localStorage.getItem('dugout-display-mode')
@@ -107,8 +108,19 @@ export default function PosApp({ onBackToMenu }) {
         </aside>
         <div className="rw-main">
           <div className="rw-top">
-            <span>📍 Nouakchott, Mauritanie</span>
-            <span style={{ marginLeft: 'auto' }} className="flex items-center gap-2">
+            <span className="rw-loc">📍 Nouakchott, Mauritanie</span>
+            <label className="rw-search">
+              <span aria-hidden="true">⌕</span>
+              <input value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
+            </label>
+            <button type="button" className="rw-topbtn" onClick={() => setTab('orders')} aria-label="Notifications — commandes en cours">
+              🔔{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
+            </button>
+            <button type="button" className="rw-topbtn" onClick={() => setTab(can(staff?.role, 'o') ? 'new' : 'orders')} aria-label="Panier — commande en cours">
+              🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
+            </button>
+            <span className="rw-hello"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></span>
+            <span className="flex items-center gap-2">
               {offlineSince !== null && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● Hors-ligne — données de {snapshotAge(offlineSince).hhmm}
@@ -177,7 +189,7 @@ export default function PosApp({ onBackToMenu }) {
         )}
         {loading && <p className="mut">Chargement des commandes…</p>}
 
-        {tab === 'new' && can(staff?.role, 'o') && <NewOrderTab onDone={() => setTab('orders')} onNavigate={setTab} />}
+        {tab === 'new' && can(staff?.role, 'o') && <NewOrderTab onDone={() => setTab('orders')} onNavigate={setTab} search={topQ} onSearch={setTopQ} />}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'paylist' && <PayList />}
         {tab === 'kds' && can(staff?.role, 'k') && <KdsTab />}

@@ -26,14 +26,16 @@ const fmtStock = (qty, unit) => {
  * photo des plats à gauche, récapitulatif de la commande à droite. Sur téléphone,
  * une seule colonne : les cartes puis le récap, avec la barre d'envoi en bas.
  */
-export default function NewOrderTab({ onDone, onNavigate }) {
+export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   const { menu, categories, tables, placeOrder, staff, canPickServeuse, pickServeuses, orders } = usePos()
   const [table, setTable] = useState('')
   // Fenêtre de choix de la table (Eod, 26/11) : la liste des tables est
   // cachée derrière un bouton, pour ne plus avoir à défiler jusqu'aux Menus.
   const [tablePickerOpen, setTablePickerOpen] = useState(false)
   const [cat, setCat] = useState('')
-  const [q, setQ] = useState('')
+  const [qLocal, setQLocal] = useState('')
+  const q = search !== undefined ? search : qLocal
+  const setQ = onSearch || setQLocal
   const [cart, setCart] = useState({}) // clé -> { key, id, name, price, qty, note, takeaway }
   // Clé d'une ligne : plat + note + emporté. Deux Pause café avec des choix différents
   // sont DEUX lignes (la base les garde séparées : l'index unique porte
@@ -478,7 +480,6 @@ export default function NewOrderTab({ onDone, onNavigate }) {
             <button type="button" className={'btn sm ' + (stockOn ? 'on' : '')} onClick={toggleStock} title="Activer / désactiver la dépendance du stock : quand c'est OFF, la rupture et le plafond ne bloquent plus les commandes">
               Stock : {stockOn ? 'ON' : 'OFF'}
             </button>
-            <input className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher" value={q} onChange={e => setQ(e.target.value)} />
           </div>
           {!q.trim() && cat === '' ? (
             // Rubriques (Eod, 26/11) : une image par catégorie. On clique sur
