@@ -1,11 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import Icon from '@/components/Icon'
-import { InstallButton } from '@/components/PwaRegister'
-import { BRAND, CATEGORIES, CLIENT_ORDERING, M, SPEC_SLUGS, ST_LABEL } from '@/lib/config'
-import { DELIVERY_QUARTERS, DELIVERY_TYPE_LABEL, isValidPhone, normalizePhone } from '@/lib/delivery'
+import { BRAND, CATEGORIES, CLIENT_ORDERING, M, ST_LABEL } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { enqueue, startAutoSync, newClientRef } from '@/lib/offline/outbox'
@@ -57,12 +54,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     }
   }, [cart])
   const [noteText, setNoteText] = useState('')
-  // --- commande en ligne (Pilier 4) : livraison / à emporter / sur place ---
-  const [orderType, setOrderType] = useState('sur_place')
-  const [quarter, setQuarter] = useState('')
-  const [address, setAddress] = useState('')
-  const [phone, setPhone] = useState('')
-  const [deliveryFee, setDeliveryFee] = useState(0)
+  const [clientName, setClientName] = useState('')
   const [confirmation, setConfirmation] = useState(null)
 
   const tableLabel = useMemo(() => {
@@ -77,18 +69,16 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     if (!sb) return
     let alive = true
     ;(async () => {
-      const [m, tb, cr, st] = await Promise.all([
+      const [m, tb, cr] = await Promise.all([
         sb.from('menu_items').select('id,name,description,price,category_slug,image_url,sort_order').order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
         sb.from('categories').select('slug,label,icon_url,sort_order'),
-        sb.from('settings').select('delivery_fee_mru').eq('id', 1).maybeSingle()
       ])
       if (!alive) return
       if (m.error) toast('Menu indisponible : ' + m.error.message, 'error')
       else setMenu(m.data || [])
       if (tb.data) setTables(tb.data)
       if (cr.data) setCats(cr.data)
-      if (st.data && Number(st.data.delivery_fee_mru) >= 0) setDeliveryFee(Number(st.data.delivery_fee_mru))
       setLoading(false)
     })()
     return () => {
@@ -133,7 +123,6 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       }
 
       setCode(start)
-      if (!start) setPicker(true)
     })()
     return () => {
       alive = false
@@ -243,42 +232,20 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
 
   const send = async () => {
     if (!cart.length) return toast('Choisissez au moins un plat')
-    const online = orderType !== 'sur_place'
-    if (!online && !code) {
+    if (!code) {
       setPicker(true)
-      return toast('Choisissez votre table')
+      return toast('Choisissez votre table ou À emporter')
     }
-    if (orderType === 'livraison') {
-      if (!DELIVERY_QUARTERS.includes(quarter)) return toast('Choisissez votre quartier', 'error')
-      if (address.trim().length < 5) return toast('Indiquez votre adresse de livraison', 'error')
-      if (!isValidPhone(phone)) return toast('Téléphone invalide (ex. 46 12 34 56)', 'error')
-    }
-    if (orderType === 'emporter' && phone.trim() && !isValidPhone(phone)) {
-      return toast('Téléphone invalide (ex. 46 12 34 56)', 'error')
-    }
+    if (!clientName.trim()) return toast('Indiquez votre nom', 'error')
     setBusy(true)
     const items = cart.map(i => ({ menu_item_id: i.id, qty: i.qty, note: i.note || null }))
     const useToken = Boolean(k) && code === qrCode
-    // client_ref : identifiant unique -> un renvoi ne crée jamais de doublon
-    const entry = online
-      ? {
-          client_ref: newClientRef(),
-          channel: 'online',
-          type: orderType,
-          ...(orderType === 'livraison'
-            ? { quarter, address: address.trim(), phone: normalizePhone(phone) }
-            : phone.trim()
-              ? { phone: normalizePhone(phone) }
-              : {}),
-          items,
-          note: null
-        }
-      : {
-          client_ref: newClientRef(),
-          ...(useToken ? { qr_token: k } : { table: code }),
-          items,
-          note: null
-        }
+    const entry = {
+      client_ref: newClientRef(),
+      ...(useToken ? { qr_token: k } : { table: code }),
+      items,
+      note: 'Client QR : ' + clientName.trim()
+    }
     try {
       const res = await postOrder(entry)
       const data = await res.json().catch(() => ({}))
@@ -292,20 +259,10 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         )
       }
       setCart([])
-      if (online) {
-        setConfirmation({
-          orderId: data.order_id || null,
-          type: orderType,
-          quarter: orderType === 'livraison' ? quarter : '',
-          total: Number(data.total ?? cartTotal + (orderType === 'livraison' ? deliveryFee : 0))
-        })
-        toast('Commande en ligne envoyée')
-      } else {
-        await loadOrder()
-        toast('Commande envoyée en cuisine')
-      }
+      setConfirmation({ total: Number(data.total ?? cartTotal), table: tableLabel })
+      await loadOrder()
+      toast('Commande validée')
     } catch {
-      // Coupure réseau : la commande reste sur le téléphone et partira seule.
       await enqueue(entry)
       setBusy(false)
       setCart([])
@@ -313,8 +270,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     }
   }
 
-  const deliveryFeeDue = orderType === 'livraison' ? deliveryFee : 0
-  const grandTotal = cartTotal + deliveryFeeDue
+  const grandTotal = cartTotal
 
   const dishes = useMemo(() => menu.filter(m => cat === 'Tous' || m.category_slug === cat), [menu, cat])
 
@@ -353,11 +309,6 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     return { ...c, img: first?.image_url || null, count, inCart }
   }), [navCats, menu, cart])
 
-  // Les 4 spécialités (Petit déjeuner, Cascroute, Snack, Salle sucrée) sont
-  // vides : on cache la section tant qu'aucune n'a de plat (sinon elle
-  // mène vers un menu vide).
-  const specHasDishes = SPEC_SLUGS.some(slug => menu.some(m => m.category_slug === slug))
-
   return (
     <div className="min-h-dvh">
       <header className="bar sticky top-0 z-20" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
@@ -380,112 +331,11 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
             <button className="btn on" onClick={() => setPicker(true)} title="Changer de table">
               <Icon name="table" size={14} /> {tableLabel} ▾
             </button>
-            <InstallButton className="btn" />
-            <Link href="/login" className="btn">
-              <Icon name="lock" size={14} /> Équipe
-            </Link>
           </div>
         </div>
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl p-3 sm:p-5">
-        <section className="hero" aria-label="Ridwane Restaurant — Saveurs, Qualité, Accueil">
-          <div className="hero-text">
-            <div className="hero-over">Café artisanal · Nouakchott</div>
-            <h2 className="serif">Bon café,<br /><span className="accent">beaux moments</span></h2>
-            <p>Café fait main, pâtisseries fraîches et bonne ambiance. Commandez depuis votre table.</p>
-            <a href="#menu" className="btn gold">Voir le menu</a>
-            <div className="hero-script">Le café rend tout meilleur</div>
-          </div>
-        </section>
-        
-        <section aria-label="Notre menu" className="mb-5">
-          <h3 className="serif mb-3 text-xl font-bold">Notre menu</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <article className="card overflow-hidden" style={{ border: '1px solid var(--gold)' }}>
-              <img src="/produits/menu-basic.webp" alt="Menu Basic — petit déjeuner" loading="lazy" className="h-40 w-full object-cover" />
-              <div className="p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <h4 className="serif text-lg font-bold">Menu Basic — petit déjeuner</h4>
-                <span className="gt text-lg font-bold">180 MRU</span>
-              </div>
-              <p className="mut mt-2 text-sm leading-relaxed">
-                Café au choix, crêpe chocolat, jus d&apos;orange ou Zrig, pain chocolat,
-                croissant, pain normal, omelette, miel, petit beurre, petit confiture.
-              </p>
-              </div>
-            </article>
-            <article className="card overflow-hidden" style={{ border: '1px solid var(--gold)' }}>
-              <img src="/produits/menu-premium.webp" alt="Menu Premium — grand petit déjeuner complet" loading="lazy" className="h-40 w-full object-cover" />
-              <div className="p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <h4 className="serif text-lg font-bold">Menu Premium — grand petit déjeuner complet</h4>
-                <span className="gt text-lg font-bold">350 MRU</span>
-              </div>
-              <p className="mut mt-2 text-sm leading-relaxed">
-                Café au choix, croissant, pain au chocolat, pain raisin, pain normal,
-                jus au choix (orange, avocat, mangue, banane, zrig), omelette au choix,
-                fondant au chocolat, crêpe au choix, datte, miel, petit confiture,
-                petit beurre, yaourt, salade de fruit, oeuf.
-              </p>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section aria-label="Nos produits" className="mb-5">
-          <h3 className="serif mb-3 text-xl font-bold">Nos produits</h3>
-          {[
-            ['Boissons chaudes', [['Café au choix', 'cafe']]],
-            ['Jus', [['Jus au choix (orange, avocat, mangue, banane, zrig)', 'jus']]],
-            ['Viennoiseries & Pains', [['Croissant', 'croissant'], ['Pain au chocolat', 'pain-chocolat'], ['Pain raisin', 'pain-raisin'], ['Pain normal', 'pain-normal']]],
-            ['Plats', [['Omelette au choix', 'omelette'], ['Œuf', 'oeuf'], ['Crêpe au choix', 'crepe'], ['Fondant au chocolat', 'fondant']]],
-            ['Douceurs & Accompagnements', [['Datte', 'datte'], ['Miel', 'miel'], ['Petit confiture', 'confiture'], ['Petit beurre', 'beurre'], ['Yaourt', 'yaourt'], ['Salade de fruit', 'salade-fruit']]],
-          ].map(([cat, items]) => (
-            <div key={cat} className="mb-4">
-              <h4 className="serif mb-2 font-bold">{cat}</h4>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {items.map(([name, img]) => (
-                  <article key={name} className="card overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/produits/${img}.webp`} alt={name} loading="lazy" className="h-32 w-full object-cover" />
-                    <div className="p-2 text-sm font-bold leading-tight">{name}</div>
-                  </article>
-                ))}
-              </div>
-            </div>
-          ))}
-        </section>
-
-        {specHasDishes && (
-        <section className="spec" id="specialites" aria-label="Nos spécialités">
-          <img className="spec-beans l" src="/brand/beans.webp" alt="" aria-hidden="true" /><img className="spec-beans r" src="/brand/beans.webp" alt="" aria-hidden="true" />
-          <img className="spec-title" src="/brand/coffee-title.webp" alt="Coffee" width="520" height="407" />
-          <h3>Nos spécialités</h3>
-          <div className="spec-grid">
-            {SPEC_SLUGS.map(slug => {
-              const c = cats.find(x => x.slug === slug)
-              const prices = menu.filter(m => m.category_slug === slug).map(m => Number(m.price))
-              return (
-                <button
-                  key={slug}
-                  type="button"
-                  className="spec-item"
-                  onClick={() => {
-                    setCat(slug)
-                    document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' })
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={safeImg(c?.icon_url) || `/brand/spec-${slug}.webp`} alt="" width="84" height="84" loading="lazy" />
-                  <span>{c?.label || CATEGORIES.find(x => x.slug === slug)?.label || slug}</span>
-                  {prices.length > 0 && <small>dès {M(Math.min(...prices))}</small>}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-        )}
         <span id="menu" />
 
         {!code && (
@@ -661,92 +511,38 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
 
               {confirmation && (
                 <div className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm">
-                  <b>Commande confirmée</b>
-                  <div className="mt-1">
-                    {DELIVERY_TYPE_LABEL[confirmation.type]}
-                    {confirmation.quarter ? ' · ' + confirmation.quarter : ''} · Total{' '}
-                    <b className="gt">{M(confirmation.total)}</b>
-                  </div>
-                  <div className="mut text-xs">
-                    {confirmation.type === 'livraison'
-                      ? 'Le restaurant vous appellera pour confirmer la livraison.'
-                      : confirmation.type === 'emporter'
-                        ? 'Présentez-vous au comptoir pour récupérer votre commande.'
-                        : ''}
-                  </div>
-                  <button className="btn sm mt-2" onClick={() => setConfirmation(null)}>
-                    Nouvelle commande
-                  </button>
+                  <b>Commande validée ✓</b>
+                  <div className="mt-1">{confirmation.table} · Total <b className="gt">{M(confirmation.total)}</b></div>
+                  <div className="mut text-xs">Votre commande est envoyée au restaurant.</div>
+                  <button className="btn sm mt-2" onClick={() => setConfirmation(null)}>Nouvelle commande</button>
                 </div>
               )}
 
-              {/* Choix du mode : sur place / à emporter / livraison (Pilier 4) */}
-              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Mode de commande">
-                {['sur_place', 'emporter', 'livraison'].map(t => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={'btn sm justify-center ' + (orderType === t ? 'on' : '')}
-                    onClick={() => setOrderType(t)}
-                  >
-                    {DELIVERY_TYPE_LABEL[t]}
-                  </button>
-                ))}
-              </div>
-
-              {orderType === 'sur_place' && (
-                <button
-                  className="row w-full justify-between text-left"
-                  onClick={() => setPicker(true)}
-                  title="Changer de table"
-                >
-                  <span className="mut text-sm">Ma table</span>
-                  <b className="gt">{tableLabel} ▾</b>
-                </button>
-              )}
-
-              {orderType === 'livraison' && (
-                <>
-                  <select className="inp" value={quarter} onChange={e => setQuarter(e.target.value)} aria-label="Quartier de livraison">
-                    <option value="">Quartier de livraison…</option>
-                    {DELIVERY_QUARTERS.map(q => (
-                      <option key={q} value={q}>
-                        {q}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className="inp"
-                    placeholder="Adresse (rue, repère…)"
-                    value={address}
-                    maxLength={200}
-                    onChange={e => setAddress(e.target.value)}
-                  />
-                  <input
-                    className="inp"
-                    placeholder="Téléphone * (ex. 46 12 34 56)"
-                    value={phone}
-                    inputMode="tel"
-                    maxLength={20}
-                    onChange={e => setPhone(e.target.value)}
-                  />
-                </>
-              )}
-
-              {orderType === 'emporter' && (
-                <input
-                  className="inp"
-                  placeholder="Téléphone (facultatif, ex. 46 12 34 56)"
-                  value={phone}
-                  inputMode="tel"
-                  maxLength={20}
-                  onChange={e => setPhone(e.target.value)}
-                />
-              )}
+              {/* Table ou à emporter + nom du client (QR unique, Eod) */}
+              <button
+                className="row w-full justify-between text-left"
+                onClick={() => setPicker(true)}
+                title="Choisir table ou à emporter"
+              >
+                <span className="mut text-sm">Table / À emporter</span>
+                <b className="gt">{code ? tableLabel : 'Choisir'} ▾</b>
+              </button>
+              <input
+                className="inp"
+                placeholder="Votre nom *"
+                value={clientName}
+                maxLength={60}
+                autoComplete="name"
+                onChange={e => setClientName(e.target.value)}
+              />
 
               {cart.length === 0 && <p className="mut text-sm">Appuyez sur « + Ajouter » pour choisir un plat.</p>}
               {cart.map(i => (
                 <div key={i.key} className="flex items-center gap-2 text-sm">
+                  {(() => { const dish = menu.find(m => m.id === i.id); return safeImg(dish?.image_url) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={safeImg(dish.image_url)} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                  ) : null })()}
                   <span className="flex-1">
                     {i.name}
                     {i.note && <span className="mut block text-xs">{i.note}</span>}
@@ -766,19 +562,13 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                   <span className="mut">Sous-total</span>
                   <span>{M(cartTotal)}</span>
                 </div>
-                {orderType === 'livraison' && (
-                  <div className="flex justify-between">
-                    <span className="mut">Frais de livraison{quarter ? ' · ' + quarter : ''}</span>
-                    <span>{deliveryFee > 0 ? M(deliveryFee) : 'Gratuite'}</span>
-                  </div>
-                )}
               </div>
               <div className="flex justify-between font-bold">
                 <span>Total</span>
                 <span className="gt">{M(grandTotal)}</span>
               </div>
               <button className="btn gold w-full" onClick={send} disabled={busy}>
-                {busy ? 'Envoi…' : orderType !== 'sur_place' ? 'Valider ma commande' : order ? 'Ajouter à ma commande' : 'Envoyer la commande'}
+                {busy ? 'Envoi…' : 'Valider ma commande'}
               </button>
               <p className="mut text-[.7rem] leading-snug">
                 Les prix sont relus en base au moment de l’envoi : impossible de payer moins cher que le menu.

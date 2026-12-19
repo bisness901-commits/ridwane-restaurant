@@ -33,7 +33,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // V2 : commande en ligne activée par défaut (désactivation explicite avec =0).
-const CLIENT_ORDERING_V2 = process.env.NEXT_PUBLIC_CLIENT_ORDERING !== '0'
+const CLIENT_ORDERING_V2 = true // QR client unique activé (Eod, 19/12)
 
 function isMissingFunction(error) {
   const msg = String(error?.message || '') + ' ' + String(error?.code || '')
