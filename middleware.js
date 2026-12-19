@@ -7,14 +7,14 @@ export async function middleware(request) {
   const { pathname } = request.nextUrl
 
   /* ---- Liens d'aperçu Vercel : on renvoie toujours vers l'adresse de production.
-     Les déploiements d'aperçu (cafe-dugout-XXXX-cafedugout.vercel.app) sont des
-     origines différentes : la session Supabase n'y existe pas, donc l'app y
-     tourne en anonyme — historique vide, « permission denied » sur les
-     commandes et sur la lecture des tickets. Un seul point d'entrée :
-     cafe-dugout-ruddy.vercel.app. Les autres domaines (domaine propre à
-     venir, localhost) ne sont pas touchés. */
+     Les déploiements d'aperçu sont des origines différentes : la session
+     Supabase n'y existe pas, donc l'app y tourne en anonyme — historique
+     vide, « permission denied » sur les commandes et sur la lecture des
+     tickets. Un seul point d'entrée : ridwane-restaurant.vercel.app.
+     Les autres domaines (domaine propre à venir, localhost) ne sont pas
+     touchés. */
   const host = request.nextUrl.hostname || ''
-  const PROD_HOST = 'cafe-dugout-ruddy.vercel.app'
+  const PROD_HOST = 'ridwane-restaurant.vercel.app'
   if (host.endsWith('.vercel.app') && host !== PROD_HOST) {
     const dest = new URL(pathname + request.nextUrl.search, `https://${PROD_HOST}`)
     return NextResponse.redirect(dest, 307)
