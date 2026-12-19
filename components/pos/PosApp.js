@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import Icon from '@/components/Icon'
-import GlassNav from '@/components/GlassNav'
 import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
@@ -26,7 +25,7 @@ import RecipesTab from './RecipesTab'
 import SyncBadge from './SyncBadge'
 import { snapshotAge } from '@/lib/offline/cache'
 
-const ICONS = { new: 'plate', orders: 'chef', paylist: 'chart', kds: 'flame', hist: 'clock', stats: 'chart', menu: 'box', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', salle3d: 'box', delivery: 'chef', closing: 'chart', accounting: 'chart', recipes: 'box' }
+const ICONS = { new: 'plate', orders: 'box', paylist: 'chart', kds: 'chef', hist: 'clock', stats: 'chart', menu: 'fork', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', salle3d: 'table', delivery: 'chef', closing: 'lock', accounting: 'chart', recipes: 'box' }
 
 // Mode d'affichage : Auto suit la largeur de l'écran ; Téléphone /
 // Tablette / Grand écran forcent la mise en page, quel que soit l'écran
@@ -42,7 +41,7 @@ const DISPLAY_MODES = [
 
 export default function PosApp({ onBackToMenu }) {
   const { staff, orders, menu, tables, loading, error, readyAlerts, dismissReady, lowStock, pendingCount, offlineSince } = usePos()
-  const [tab, setTab] = useState('orders')
+  const [tab, setTab] = useState(() => (can(staff?.role, 'o') ? 'new' : 'orders'))
   const [busy, setBusy] = useState(false)
   const [displayMode, setDisplayMode] = useState('auto')
   useEffect(() => {
@@ -73,96 +72,57 @@ export default function PosApp({ onBackToMenu }) {
     window.location.href = '/'
   }
 
+  const visibleTabs = TABS.filter(t => can(staff?.role, t.level) && (t.key !== 'qr' || CLIENT_ORDERING))
+  const tabCount = key =>
+    key === 'orders' && openCount ? openCount : key === 'paylist' && payLinesCount ? payLinesCount : key === 'menu' ? menu.length : 0
+
   return (
-    <div className="min-h-dvh" data-display={displayMode}>
-      <header className="bar sticky top-0 z-20" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        {/* Pleine largeur (Eod, 05/12) : le contenu était centré en
-            max-w-6xl (1152 px) avec des marges sombres de chaque côté —
-            le menu ne « prenait pas tout » l'écran. Plus de max-width ici
-            ni sur <main> : le POS utilise toute la largeur du Primax. */}
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            {/* Logo = verrouillage discret (Eod, 24/11) : un tap sur le logo
-                déconnecte et ramène à l'écran des profils, pour changer de
-                profil sans que les serveuses connaissent le bouton. Il n'y a
-                plus de bouton « Verrouiller » visible nulle part (ni en-tête,
-                ni menu ⋮). */}
-            <button
-              type="button"
-              onClick={logout}
-              disabled={busy}
-              className="gt flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl"
-              style={{ border: '1px solid var(--gold)', background: 'rgba(217,180,63,.08)' }}
-              aria-label="Verrouiller — changer de profil"
-            >
-              <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
-            </button>
-            <div>
-              <div className="serif text-xl font-bold leading-tight">
-                {BRAND.n} <span className="gt text-lg">{BRAND.ar}</span>
-              </div>
-              <div className="mut text-xs">
-                ● {ROLE_LABEL[staff?.role] || 'Équipe'} · {staff?.full_name || ''}
-              </div>
-            </div>
+    <div className="rw-pos" data-display={displayMode}>
+      <div className="rw-shell">
+        {/* Barre latérale admin validée par Eod (19/12) : claire, logo,
+            onglets réels selon le rôle, actif vert foncé. Sur téléphone
+            elle devient une barre du haut défilante. Tap logo = verrouiller
+            (changer de profil), comme avant. */}
+        <aside className="rw-side">
+          <button type="button" className="rw-logo" onClick={logout} disabled={busy} aria-label="Verrouiller — changer de profil">
+            <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={74} height={74} />
+            <span>
+              <b>Ridwane</b>
+              <small>RESTAURANT</small>
+            </span>
+          </button>
+          <nav className="rw-nav" aria-label="Sections">
+            {visibleTabs.map(t => (
+              <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
+                <Icon name={ICONS[t.key]} size={18} />
+                {t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}
+                {tabCount(t.key) > 0 && <span className="rw-count">{tabCount(t.key)}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="rw-user">
+            <b>{ROLE_LABEL[staff?.role] || 'Équipe'}</b>
+            <small>{staff?.full_name || BRAND.n}</small>
+            <small>📍 Nouakchott, Mauritanie</small>
           </div>
-          {/* Onglets DANS le header (Eod, 05/12) : ils étaient dans une
-              2e rangée sous le header et disparaissaient en défilant — la
-              serveuse devait remonter en haut pour changer d'onglet. Ici,
-              dans le header fixe, ils restent toujours visibles ; la barre
-              défile horizontalement (‹ ›) si elle dépasse. Les boutons
-              « Nouveau dossier » et « Sauvegarder maintenant » ont été
-              retirés (Eod, 05/12) : la sauvegarde auto (toutes les 5 min)
-              continue sans eux. Moindre privilège : on n'affiche QUE les
-              onglets autorisés (les données restent de toute façon
-              protégées par la RLS : cacher l'onglet est un confort, pas
-              la sécurité). */}
-          <GlassNav
-            className="min-w-0 flex-1"
-            ariaLabel="Sections"
-            value={tab}
-            onChange={setTab}
-            items={TABS.filter(t => can(staff?.role, t.level) && (t.key !== 'qr' || CLIENT_ORDERING)).map(t => ({
-              id: t.key,
-              label:
-                t.label +
-                (t.key === 'orders' && openCount ? ` (${openCount})` : '') +
-                (t.key === 'paylist' && payLinesCount ? ` (${payLinesCount})` : '') +
-                (t.key === 'menu' ? ` (${menu.length})` : ''),
-              icon: <Icon name={ICONS[t.key]} size={15} />,
-            }))}
-          />
-          {/* Côté serveuse (Eod, 05/12) : plus QUE les pastilles de statut
-              (hors-ligne / en attente). Les boutons « Arabe », « Écran » et
-              « Actualiser » ont été retirés du header — l'appli reste en
-              français, le mode d'affichage enregistré reste appliqué, et
-              l'actualisation est automatique (toutes les 2 s). Plus de
-              bouton « Verrouiller » visible : on verrouille en tapant sur
-              le logo, en haut à gauche. */}
-          {staff?.role === 'serveur' ? (
-            <div className="flex items-center gap-2">
-              {/* Commandes hors-ligne en attente (Eod, 04/12) : la serveuse
-                  voit tout de suite combien de ses commandes n'ont pas
-                  encore été envoyées. */}
+        </aside>
+        <div className="rw-main">
+          <div className="rw-top">
+            <span>📍 Nouakchott, Mauritanie</span>
+            <span style={{ marginLeft: 'auto' }} className="flex items-center gap-2">
               {offlineSince !== null && (
-                <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: 'rgba(255,179,71,.15)', color: '#ffb347', border: '1px solid #ffb347' }}>
+                <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● Hors-ligne — données de {snapshotAge(offlineSince).hhmm}
                 </span>
               )}
               {pendingCount > 0 && (
-                <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: 'rgba(255,179,71,.15)', color: '#ffb347', border: '1px solid #ffb347' }}>
+                <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● {pendingCount} en attente
                 </span>
               )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <SyncBadge pendingCount={pendingCount} offlineSince={offlineSince} />
-            </div>
-          )}
-        </div>
-      </header>
-
+              {staff?.role !== 'serveur' && <SyncBadge pendingCount={pendingCount} offlineSince={offlineSince} />}
+            </span>
+          </div>
       <main className="w-full p-3 sm:p-5">
         {/* Alerte stock cuisine (SQL 21) : un article sous son seuil
             s'affiche en rouge en haut, sur TOUS les profils. « Voir le
@@ -248,6 +208,8 @@ export default function PosApp({ onBackToMenu }) {
           </button>
         )}
       </main>
+        </div>
+      </div>
 
       {/* Bouton « Menu » flottant (Eod, 05/12) : en bas de la Liste
           paiement (ou de n'importe quel onglet), un tap ramène au menu

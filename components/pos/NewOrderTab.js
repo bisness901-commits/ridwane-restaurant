@@ -9,7 +9,9 @@ import { Dialog } from './OrdersTab'
 import Icon from '@/components/Icon'
 import FormulaChoiceDialog from './FormulaChoiceDialog'
 
-const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
+const RUBRIQUE_LABEL = { formules: 'Petit déjeuner', 'boissons-chaudes': 'Café', jus: 'Jus', viennoiseries: 'Viennoiseries', plats: 'Plats', douceurs: 'Douceurs' }
+const RUBRIQUE_IMG = { formules: '/produits/croissant.webp', 'boissons-chaudes': '/produits/cafe.webp', jus: '/produits/jus.webp', viennoiseries: '/produits/pain-chocolat.webp', plats: '/produits/omelette.webp', douceurs: '/produits/fondant.webp' }
+const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/|\/produits\/|\/brand\/)/i.test(u) ? u : '')
 
 // Badge de stock (SQL 24) : « 27 », « 1 carton », « 1.5 sachet » — juste le
 // nombre quand l'unité est « unité ».
@@ -141,7 +143,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
     const inCart = menu
       .filter(d => d.cat === c.slug)
       .reduce((a, d) => a + cartLines.filter(l => l.id === d.id).reduce((x, l) => x + l.qty, 0), 0)
-    return { slug: c.slug, label: c.label, img: first?.img || null, count, inCart }
+    return { slug: c.slug, label: RUBRIQUE_LABEL[c.slug] || c.label, img: RUBRIQUE_IMG[c.slug] || first?.img || null, count, inCart }
   }), [cats, menu, cart])
   const lines = Object.values(cart)
   // Lignes telles qu'envoyées à placeOrder (note composée) — le panier,
@@ -350,7 +352,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
           {isServeuse && qty > 0 && (
             <span
               className="chip absolute bottom-2 right-2"
-              style={{ background: 'rgba(36,11,17,.88)', fontSize: large ? '1.05rem' : '.8rem' }}
+              style={{ background: 'rgba(11,77,51,.92)', color: '#fff', fontSize: large ? '1.05rem' : '.8rem' }}
             >
               {qty}
             </span>
@@ -358,7 +360,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
           {!isServeuse && (
             <span
               className="chip absolute bottom-2 right-2"
-              style={{ background: 'rgba(36,11,17,.88)', fontSize: large ? '1.05rem' : '.8rem' }}
+              style={{ background: 'rgba(11,77,51,.92)', color: '#fff', fontSize: large ? '1.05rem' : '.8rem' }}
             >
               {M(d.price)}
             </span>
@@ -458,6 +460,27 @@ export default function NewOrderTab({ onDone, onNavigate }) {
           min-w-0 : la colonne des plats peut se rétrécir au lieu de
           pousser le récap dehors (le défilement horizontal est bloqué :
           body overflow-x:clip). */}
+      {/* Bannière validée par Eod (19/12) : Petit déjeuner + Menu Premium 350. */}
+      <section className="rw-banner">
+        <div className="rw-banner-text">
+          <span className="chip">♛ PETIT DÉJEUNER</span>
+          <h2>Petit déjeuner<br />Saveurs, Qualité, <em>Accueil</em></h2>
+          <p>Des ingrédients frais et des recettes faites avec passion, chaque matin, pour bien commencer votre journée.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="btn gold" onClick={() => setCat('formules')}>Voir le Menu →</button>
+            <button type="button" className="btn" onClick={() => setCat('formules')}>% Nos Offres</button>
+          </div>
+        </div>
+        <div className="rw-banner-img">
+          <img src="/produits/croissant.webp" alt="Petit déjeuner Ridwane" />
+          <div className="rw-premium">
+            <div>♛ Menu Premium</div>
+            <b>350</b> <span>MRU</span>
+            <div className="text-xs">Petit déjeuner complet</div>
+            <button type="button" className="btn mt-2" onClick={() => setCat('formules')}>Commander →</button>
+          </div>
+        </div>
+      </section>
       <div className="pos-order-grid grid gap-4">
         {/* Colonne Menus D'ABORD, puis le bouton Table en dessous
             (Eod, 26/11) — en entrant on voit le menu directement, sans
@@ -466,7 +489,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
         <div className="min-w-0 space-y-4">
           <section className="card min-w-0 p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="serif flex-1 text-xl font-bold">1. Menus</h2>
+              <h2 className="serif flex-1 text-xl font-bold">1. Menu</h2>
             <button type="button" className={'btn sm ' + (stockOn ? 'on' : '')} onClick={toggleStock} title="Activer / désactiver la dépendance du stock : quand c'est OFF, la rupture et le plafond ne bloquent plus les commandes">
               Stock : {stockOn ? 'ON' : 'OFF'}
             </button>
@@ -477,16 +500,16 @@ export default function NewOrderTab({ onDone, onNavigate }) {
             // l'image, on voit tous les plats de la rubrique, on choisit,
             // puis on revient ici pour une autre rubrique avant de lancer.
             <div>
-              <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <span className="chip">♛ NOTRE MENU</span><h3 className="serif mb-1 mt-2 text-3xl font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-3 text-sm">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
+              <div className="rw-rubriques">
                 {catCards.map(c => (
                   <button
                     key={c.slug}
                     type="button"
-                    className="card rise flex flex-col overflow-hidden text-left"
+                    className="card rise rw-rubrique"
                     onClick={() => setCat(c.slug)}
                   >
-                    <div className="relative flex h-24 items-center justify-center text-4xl" style={{ background: 'rgba(20,5,9,.4)' }}>
+                    <div className="relative">
                       {c.img ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={safeImg(c.img)} alt={c.label} loading="lazy" className="h-full w-full object-cover" />
@@ -504,10 +527,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-1 items-baseline justify-between gap-2 p-3">
-                      <span className="text-sm font-bold leading-tight">{c.label}</span>
-                      <span className="mut whitespace-nowrap text-xs">{c.count} plat{c.count > 1 ? 's' : ''}</span>
-                    </div>
+                    <div className="rw-rub-label"><span>{c.label}</span><small>{c.count} plat{c.count > 1 ? 's' : ''} ›</small></div>
                   </button>
                 ))}
               </div>
@@ -549,7 +569,7 @@ export default function NewOrderTab({ onDone, onNavigate }) {
                 {dishes.length > 6 && <div aria-hidden="true" style={{ height: 90 }} />}
                 <div
                   className="sticky bottom-0 z-10"
-                  style={{ background: '#1b1e1a', margin: '1rem -1rem -1rem', padding: '.75rem 1rem 1rem' }}
+                  style={{ background: '#fffdf7', margin: '1rem -1rem -1rem', padding: '.75rem 1rem 1rem' }}
                 >
                   <button
                     className="btn gold w-full"
