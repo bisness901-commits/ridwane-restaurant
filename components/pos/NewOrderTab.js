@@ -586,7 +586,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
         </section>
       </div>
 
-      <section className="pos-recap card rw-cart min-w-0">
+      <section id="rw-cart" className="pos-recap card rw-cart min-w-0">
           <h2 className="serif mb-1 text-2xl font-bold">Ma commande</h2>
           <p className="mut mb-3 text-xs">{table ? tableLabel || table : 'Aucune table choisie'}</p>
           {lines.length === 0 ? (

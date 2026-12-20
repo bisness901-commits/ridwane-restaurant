@@ -225,7 +225,7 @@ export default function AssistantChat({ onNavigate }) {
       {/* Petit bouton flottant : visible sur tous les profils, en bas à droite,
           au-dessus du contenu (la barre d'onglets est dans le flux, pas fixe). */}
       <button
-        className="btn gold"
+        className="btn gold rw-lia-btn"
         aria-label="Parler à l'assistant"
         title="Assistant : écris-lui ce qu'il doit remplir"
         onClick={() => setOpen(true)}

@@ -622,3 +622,43 @@ body{overflow-x:clip}
   .rw-rubrique img{height:150px}
 }
 @media(max-width:480px){.rw-rubrique img{height:118px}.rw-rubrique .rw-rub-label{font-size:1rem;padding:.7rem .8rem}.rw-loc{font-size:.82rem}}
+
+/* Téléphone (Eod, 20/12) : barre du bas fixe comme l'image, panier au
+   centre, couleurs Ridwane. La barre latérale devient un en-tête logo. */
+.rw-bottomnav{display:none}
+.rw-more{display:none}
+@media(max-width:767px){
+  .rw-side{padding:.45rem .8rem}
+  .rw-side .rw-nav{display:none}
+  .rw-top{gap:.5rem}
+  .rw-loc{display:none}
+  .rw-hello b{font-size:.9rem}
+  .rw-pos main{padding-bottom:6.5rem!important}
+  .rw-bottomnav{position:fixed;left:.6rem;right:.6rem;bottom:calc(.6rem + env(safe-area-inset-bottom));z-index:45;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:#fffdf7;border:1px solid #e9dfc9;border-radius:1.4rem;box-shadow:0 14px 34px rgba(74,58,20,.22);padding:.45rem .3rem .5rem}
+  .rw-bottomnav button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.15rem;border:0;background:transparent;color:#75806f;font-size:.68rem;font-weight:700;padding:.3rem 0;cursor:pointer;min-width:0}
+  .rw-bottomnav button.on{color:#0b4d33}
+  .rw-bottomnav button.on::before{content:'';position:absolute;top:-.45rem;width:26px;height:3px;border-radius:99px;background:#d9b43f}
+  .rw-bottomnav .rw-badge{top:-2px;right:calc(50% - 22px)}
+  .rw-cartbtn-ic{position:relative;width:52px;height:52px;margin-top:-26px;border-radius:50%;background:#0b4d33;color:#fff;display:grid;place-items:center;font-size:1.35rem;box-shadow:0 10px 22px rgba(11,77,51,.35),0 0 0 4px #faf6ec}
+  .rw-cartbtn{color:#0b4d33!important}
+  .rw-more{display:block;position:fixed;inset:0;z-index:50;background:rgba(18,53,36,.45)}
+  .rw-more-sheet{position:absolute;left:0;right:0;bottom:0;background:#fffdf7;border-radius:1.6rem 1.6rem 0 0;padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom));max-height:82dvh;overflow-y:auto}
+  .rw-more-head{display:flex;justify-content:space-between;align-items:center;color:#0b4d33;font-size:1.05rem;margin-bottom:.8rem}
+  .rw-more-head button{width:38px;height:38px;border-radius:50%;border:1px solid #e9dfc9;background:#fff;color:#0b4d33;font-weight:800}
+  .rw-more-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+  .rw-more-grid button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.4rem;padding:.9rem .3rem;border:1px solid #e9dfc9;border-radius:1.1rem;background:#fff;color:#0b4d33;font-weight:700;font-size:.78rem;cursor:pointer}
+  .rw-more-grid button.on{background:#0b4d33;color:#fff}
+  .rw-more-grid .rw-badge{top:6px;right:6px}
+  /* Cartes téléphone : rien de serré ni coupé */
+  .rw-rubriques{grid-template-columns:1fr 1fr;gap:.65rem}
+  .rw-rubrique img{height:104px}
+  .rw-rubrique .rw-rub-label{font-size:.95rem;padding:.6rem .7rem;gap:.3rem}
+  .rw-rubrique .rw-rub-label small{white-space:nowrap}
+  .rw-cart{scroll-margin-top:76px;padding:1rem!important}
+  .rw-cart-line img{width:46px;height:46px;flex-basis:46px}
+  /* Barre d'envoi au-dessus de la barre du bas */
+  .rw-pos .pos-sendbar{bottom:calc(5.4rem + env(safe-area-inset-bottom))!important;border-radius:1.2rem;margin:0 .6rem;box-shadow:0 12px 28px rgba(74,58,20,.2)}
+}
+@media(max-width:767px){
+  .rw-lia-btn{bottom:calc(6rem + env(safe-area-inset-bottom))!important}
+}

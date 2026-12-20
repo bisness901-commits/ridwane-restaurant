@@ -44,6 +44,7 @@ export default function PosApp({ onBackToMenu }) {
   const [busy, setBusy] = useState(false)
   const [displayMode, setDisplayMode] = useState('auto')
   const [topQ, setTopQ] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
   useEffect(() => {
     try {
       const saved = localStorage.getItem('dugout-display-mode')
@@ -236,6 +237,48 @@ export default function PosApp({ onBackToMenu }) {
         >
           <Icon name="plate" size={18} /> Menu
         </button>
+      )}
+
+      {/* Barre du bas téléphone (Eod, 20/12) : comme l'image, navigation
+          principale en bas, panier au centre. Le panneau commande de
+          droite devient accessible par le bouton central. */}
+      <nav className="rw-bottomnav" aria-label="Navigation téléphone">
+        <button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => { setTab(can(staff?.role, 'o') ? 'new' : 'orders'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+          <Icon name="plate" size={21} /><span>Accueil</span>
+        </button>
+        <button type="button" className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>
+          <Icon name="box" size={21} /><span>Commandes</span>
+          {openCount > 0 && <span className="rw-badge">{openCount}</span>}
+        </button>
+        <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => { setTab(can(staff?.role, 'o') ? 'new' : 'orders'); setTimeout(() => document.getElementById('rw-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }}>
+          <span className="rw-cartbtn-ic">🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}</span><span>Panier</span>
+        </button>
+        <button type="button" className={tab === 'paylist' ? 'on' : ''} onClick={() => setTab('paylist')}>
+          <Icon name="chart" size={21} /><span>Paiement</span>
+          {payLinesCount > 0 && <span className="rw-badge">{payLinesCount}</span>}
+        </button>
+        <button type="button" className={moreOpen ? 'on' : ''} onClick={() => setMoreOpen(true)}>
+          <Icon name="fork" size={21} /><span>Plus</span>
+        </button>
+      </nav>
+      {moreOpen && (
+        <div className="rw-more" role="dialog" aria-label="Toutes les sections" onClick={() => setMoreOpen(false)}>
+          <div className="rw-more-sheet" onClick={e => e.stopPropagation()}>
+            <div className="rw-more-head"><b>Toutes les sections</b><button type="button" aria-label="Fermer" onClick={() => setMoreOpen(false)}>✕</button></div>
+            <div className="rw-more-grid">
+              {visibleTabs.map(t => (
+                <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => { setTab(t.key); setMoreOpen(false); window.scrollTo({ top: 0 }) }}>
+                  <Icon name={ICONS[t.key]} size={22} />
+                  <span>{t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}</span>
+                  {tabCount(t.key) > 0 && <span className="rw-badge">{tabCount(t.key)}</span>}
+                </button>
+              ))}
+              <button type="button" onClick={logout} disabled={busy}>
+                <Icon name="lock" size={22} /><span>Verrouiller</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Assistant de la caisse : petit bouton flottant, on lui écrit ce
