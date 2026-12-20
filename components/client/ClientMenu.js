@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '@/components/Icon'
 import ThemeToggle from '@/components/ThemeToggle'
 import { BRAND, CATEGORIES, CLIENT_ORDERING, M, ST_LABEL } from '@/lib/config'
@@ -174,12 +174,25 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   }, [sb, k, t])
 
   /* ---------------- commande en cours de la table ---------------- */
+  // Garde d'ordre : chaque chargement prend un numéro ; seule la réponse
+  // du DERNIER chargement demandé peut s'afficher. Sans ça, changer de
+  // table vite fait revenir la commande de l'ancienne table (réponse
+  // lente) par-dessus celle de la nouvelle.
+  const loadSeq = useRef(0)
   const loadOrder = useCallback(async () => {
-    if (!sb || !code) return
+    if (!sb) return
+    const seq = ++loadSeq.current
+    // À emporter (EMP) est partagé par tous les clients : la commande
+    // ouverte dessus est celle d'un autre client, on ne l'affiche jamais.
+    if (!code || code === 'EMP') {
+      setOrder(null)
+      return
+    }
     const useToken = Boolean(k) && code === qrCode
     const { data } = useToken
       ? await sb.rpc('client_open_order', { p_token: k })
       : await sb.rpc('client_open_order_by_table', { p_code: code })
+    if (seq !== loadSeq.current) return // table changée entre-temps : réponse périmée
     setOrder(normalizeOrder(data, tableLabel))
   }, [sb, code, k, qrCode, tableLabel])
 
@@ -208,7 +221,10 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   const chooseTable = c => {
     if (c !== code) {
       // Changement de table : l'ancienne confirmation/commande ne doit
-      // pas rester affichée comme si elle concernait la nouvelle table.
+      // pas rester affichée comme si elle concernait la nouvelle table,
+      // et toute réponse loadOrder encore en vol pour l'ancienne table
+      // est invalidée tout de suite (garde d'ordre).
+      loadSeq.current++
       setConfirmation(null)
       setOrder(null)
     }
@@ -304,6 +320,11 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     }
     if (!clientName.trim()) return toast('Indiquez votre nom', 'error')
     setBusy(true)
+    // Total de CET envoi, calculé côté client depuis le panier, figé
+    // avant de le vider : la confirmation ne doit pas afficher le total
+    // de la commande fusionnée renvoyé par le serveur (qui inclut les
+    // plats déjà en cours sur la table, voire d'un autre client en EMP).
+    const sentTotal = cartTotal
     const items = cart.map(i => ({ menu_item_id: i.id, qty: i.qty, note: i.note || null }))
     const useToken = Boolean(k) && code === qrCode
     const entry = {
@@ -339,8 +360,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       setBusy(false)
       setCart([])
       setCartOpen(false)
-      const serverTotal = data.total ?? data.subtotal ?? data.order?.subtotal ?? data.order?.total
-      setConfirmation({ total: serverTotal == null ? null : Number(serverTotal), table: tableLabel })
+      setConfirmation({ total: sentTotal, table: tableLabel })
       await loadOrder()
       toast('Commande validée')
     } catch {
@@ -588,7 +608,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               <b className="serif gt">Ma commande</b>
               <button type="button" className="btn sm" onClick={() => setCartOpen(false)} aria-label="Retour">← Retour</button>
             </div>
-            {order && (
+            {order && code !== 'EMP' && (
               <div className="card gb space-y-1 p-3 text-sm">
                 <b className="serif gt">Votre commande en cours</b>
                 {order.items.map(i => (
@@ -616,7 +636,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               {confirmation && (
                 <div className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm">
                   <b>Commande validée ✓</b>
-                  <div className="mt-1">{confirmation.table}{confirmation.total != null ? <> · Total <b className="gt">{M(confirmation.total)}</b></> : ' · Total confirmé par le restaurant'}</div>
+                  <div className="mt-1">{confirmation.table}{confirmation.total != null ? <> · Total de cet ajout <b className="gt">{M(confirmation.total)}</b></> : ' · Total confirmé par le restaurant'}</div>
                   <div className="mut text-xs">Votre commande est envoyée au restaurant.</div>
                   <button className="btn sm mt-2" onClick={() => setConfirmation(null)}>Nouvelle commande</button>
                 </div>

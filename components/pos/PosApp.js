@@ -240,7 +240,16 @@ export default function PosApp({ onBackToMenu }) {
         )}
         {loading && <p className="mut">Chargement des commandes…</p>}
 
-        {tab === 'new' && can(staff?.role, 'o') && <NewOrderTab onDone={() => goTab('orders')} onNavigate={goTab} search={topQ} onSearch={setTopQ} />}
+        {/* Nouvelle commande TOUJOURS montée (masquée hors onglet) : le
+            panier en cours (plats, table, notes, serveuse) survit à un
+            aller-retour dans Commandes / Liste paiement — avant, changer
+            d'onglet démontait l'écran et perdait toute la commande en
+            saisie. */}
+        {can(staff?.role, 'o') && (
+          <div style={{ display: tab === 'new' ? undefined : 'none' }} aria-hidden={tab !== 'new'}>
+            <NewOrderTab onDone={() => goTab('orders')} onNavigate={goTab} search={topQ} onSearch={setTopQ} />
+          </div>
+        )}
         {tab === 'orders' && canTab('orders') && <OrdersTab />}
         {tab === 'paylist' && canTab('paylist') && <PayList />}
         {tab === 'kds' && can(staff?.role, 'k') && <KdsTab />}

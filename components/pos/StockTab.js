@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dt } from '@/lib/config'
+import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import {
   UNITS,
@@ -12,7 +13,8 @@ import {
   listStock,
   stockCount,
   stockIn,
-  stockOut
+  stockOut,
+  updateStockItem
 } from '@/lib/api/stock'
 import { usePos } from './PosProvider'
 
@@ -27,6 +29,10 @@ const num = v => {
 }
 // Recherche sans accents ni casse (« cafe » trouve « Café »).
 const fold = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+// Même normalisation que l'index unique en base : lower(btrim(name)).
+// Un article archivé garde son nom réservé : recréer le même nom doit le
+// réactiver, pas échouer sur l'index unique.
+const normName = v => String(v || '').trim().toLowerCase()
 const fq = n => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
 // Jour UTC = jour de Nouakchott (GMT), pas le jour local de l'appareil.
 const sameDay = (a, b) => new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10)
@@ -46,6 +52,7 @@ export default function StockTab() {
   const { isAdmin } = usePos()
   const [view, setView] = useState('stock')
   const [items, setItems] = useState([])
+  const [archived, setArchived] = useState([])
   const [moves, setMoves] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -58,16 +65,36 @@ export default function StockTab() {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
+  // Articles archivés (is_active = false) : listStock ne renvoie que les
+  // actifs, donc sans cette lecture un article archivé était invisible et
+  // impossible à restaurer (et son nom restait bloqué par l'index unique).
+  // Lecture séparée : si elle échoue, le stock actif s'affiche quand même.
+  const loadArchived = useCallback(async () => {
+    const sb = supabaseBrowser()
+    if (!sb) return null
+    const { data, error } = await sb
+      .from('stock_items')
+      .select('id,name,unit,category,min_qty,min_cuisine')
+      .eq('is_active', false)
+      .order('name')
+    return error ? null : data || []
+  }, [])
+
   const load = useCallback(async quiet => {
     try {
-      const [s, m] = await Promise.all([listStock(), listMovements({ location: 'magasin', limit: 300 })])
+      const [s, m, arch] = await Promise.all([
+        listStock(),
+        listMovements({ location: 'magasin', limit: 300 }),
+        loadArchived().catch(() => null)
+      ])
       setItems(s || [])
       setMoves(m || [])
+      if (arch) setArchived(arch)
     } catch (e) {
       if (!quiet) toast('Inventaire : ' + e.message, 'error')
     }
     setLoading(false)
-  }, [])
+  }, [loadArchived])
 
   useEffect(() => {
     load()
@@ -149,12 +176,32 @@ export default function StockTab() {
     run(() => clearStock('magasin'), 'Stock magasin vidé')
   }
 
+  const restore = it => run(() => updateStockItem(it.id, { is_active: true }), 'Article restauré : ' + it.name)
+
+  // Nom saisi = article archivé ? (pour l'annoncer dans le formulaire)
+  const archivedMatch = nw.name.trim() ? archived.find(i => normName(i.name) === normName(nw.name)) : null
+
   const createItem = async () => {
     if (!nw.name.trim()) return toast("Nom de l'article requis", 'error')
     const minQty = nw.minQty === '' ? 0 : num(nw.minQty)
     const minCuisine = nw.minCuisine === '' ? 0 : num(nw.minCuisine)
     if (!(minQty >= 0) || !(minCuisine >= 0)) return toast('Seuil d’alerte invalide (nombre ≥ 0)', 'error')
-    const ok = await run(() => addStockItem({ ...nw, minQty, minCuisine }), 'Article ajouté')
+    if (items.some(i => normName(i.name) === normName(nw.name))) {
+      return toast('« ' + nw.name.trim() + ' » existe déjà dans le stock', 'error')
+    }
+    // Recréer un article archivé du même nom le réactive (son historique
+    // et ses quantités reviennent) au lieu d'échouer sur l'index unique.
+    // Relecture fraîche des archivés : l'état local peut dater de 5 s.
+    // Unité conservée : les mouvements passés sont comptés dans cette
+    // unité, la changer fausserait les quantités.
+    const freshArchived = (await loadArchived().catch(() => null)) || archived
+    const match = freshArchived.find(i => normName(i.name) === normName(nw.name))
+    const ok = match
+      ? await run(
+          () => updateStockItem(match.id, { is_active: true }),
+          '« ' + match.name + ' » existait archivé : article réactivé (unité ' + match.unit + ' conservée)'
+        )
+      : await run(() => addStockItem({ ...nw, minQty, minCuisine }), 'Article ajouté')
     if (ok) {
       setNw({ name: '', unit: UNITS[0], category: '', minQty: '', minCuisine: '' })
       setAdding(false)
@@ -226,8 +273,13 @@ export default function StockTab() {
               <input className="inp sm:col-span-2" placeholder="Catégorie (facultatif) : viandes, boissons…" maxLength={40} value={nw.category} onChange={e => setNw({ ...nw, category: e.target.value })} />
               <input className="inp" inputMode="decimal" placeholder="Seuil d'alerte cuisine" value={nw.minCuisine} onChange={e => setNw({ ...nw, minCuisine: e.target.value })} />
               <button className="btn gold" onClick={createItem} disabled={busy}>
-                Ajouter
+                {archivedMatch ? 'Réactiver' : 'Ajouter'}
               </button>
+              {archivedMatch && (
+                <p className="mut text-xs sm:col-span-4">
+                  « {archivedMatch.name} » existe déjà, archivé : il sera réactivé avec son historique (unité {archivedMatch.unit} conservée), pas créé en double.
+                </p>
+              )}
             </div>
           )}
 
@@ -267,6 +319,27 @@ export default function StockTab() {
             ))}
             {!loading && !shown.length && <p className="mut text-sm">Aucun article.</p>}
           </div>
+
+          {!!archived.length && (
+            <div className="bd mt-4 border-t pt-3">
+              <h3 className="serif mb-2 font-bold">Articles archivés ({archived.length})</h3>
+              <div className="max-h-64 space-y-2 overflow-auto">
+                {archived.map(it => (
+                  <div key={it.id} className="row flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold">{it.name}</div>
+                      <div className="mut text-xs">
+                        {it.category ? it.category + ' · ' : ''}unité {it.unit} · historique conservé
+                      </div>
+                    </div>
+                    <button className="btn sm" disabled={busy} onClick={() => restore(it)}>
+                      Restaurer
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

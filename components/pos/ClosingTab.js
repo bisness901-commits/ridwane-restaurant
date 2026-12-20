@@ -52,6 +52,15 @@ export default function ClosingTab({ ownerPhone = '' }) {
   const serviceLabel = new Date(serviceDay + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
   const closureMarker = 'Service soir ' + serviceDay + ' (16h-2h)'
   const alreadyClosed = history.some(h => String(h.note || '').includes(closureMarker))
+  // Fin nominale du service : 2h le lendemain (UTC = Nouakchott). Avant
+  // cette heure, clôturer est anticipé : les paiements qui suivront ne
+  // seront pas dans cette clôture et le doublon sera refusé ensuite —
+  // confirmation explicite obligatoire.
+  const serviceNominalEnd = (() => {
+    const [y, mo, dd] = serviceDay.split('-').map(Number)
+    return Date.UTC(y, mo - 1, dd + 1, 2)
+  })()
+  const closingEarly = Date.now() < serviceNominalEnd
 
   const today = useMemo(() => {
     const { start, end } = periodWindow(serviceDay, 'soir')
@@ -98,16 +107,28 @@ export default function ClosingTab({ ownerPhone = '' }) {
     if (busy) return
     if (alreadyClosed) return toast('Clôture déjà enregistrée pour le service du soir du ' + serviceLabel + ' — pas de doublon.', 'error')
     if (counted === '' || !(parseAmount(counted) >= 0)) return toast('Saisissez le montant compté', 'error')
+    // Clôture anticipée (avant la fin du service à 2h) : confirmation
+    // explicite, car elle est définitive pour ce service — les paiements
+    // encaissés après ne pourront plus y entrer (doublon refusé).
+    if (Date.now() < serviceNominalEnd && !window.confirm(
+      'Le service du soir du ' + serviceLabel + ' n’est pas terminé (fin à 2h).\n\n' +
+      'Clôturer maintenant ? Attendu ' + M(expectedTotal) + ', compté ' + M(countedNum) + '.\n' +
+      'Les paiements encaissés après cette clôture ne seront pas dedans, et une deuxième clôture pour ce service sera refusée.'
+    )) return
     setBusy(true)
-    // Relecture fraîche avant insertion : un autre appareil a pu clôturer
-    // ce service entre l'ouverture de l'écran et maintenant.
+    // Relecture du marqueur juste avant l'insertion : un autre appareil a
+    // pu clôturer ce service entre l'ouverture de l'écran et maintenant.
+    // Si la relecture échoue, on n'insère pas à l'aveugle (risque de
+    // doublon) : on demande de réessayer.
     const fresh = await safeQuery(listClosures)
-    if (fresh) {
-      setHistory(fresh)
-      if (fresh.some(h => String(h.note || '').includes(closureMarker))) {
-        setBusy(false)
-        return toast('Clôture déjà enregistrée pour le service du soir du ' + serviceLabel + ' — pas de doublon.', 'error')
-      }
+    if (!fresh) {
+      setBusy(false)
+      return toast('Impossible de vérifier qu’une clôture n’existe pas déjà pour ce service : rien n’a été enregistré, réessayez.', 'error')
+    }
+    setHistory(fresh)
+    if (fresh.some(h => String(h.note || '').includes(closureMarker))) {
+      setBusy(false)
+      return toast('Clôture déjà enregistrée pour le service du soir du ' + serviceLabel + ' — pas de doublon.', 'error')
     }
     const row = await safeQuery(() =>
       saveClosure({
@@ -199,6 +220,11 @@ export default function ClosingTab({ ownerPhone = '' }) {
         <input className="inp" placeholder="Facultatif" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
         <label className="mut text-xs">Numéro WhatsApp du propriétaire (8 chiffres mauritaniens, ou format international 222…)</label>
         <input className="inp" inputMode="tel" placeholder="Ex. 12345678 ou 22212345678" value={phone} onChange={e => setPhone(e.target.value)} />
+        {closingEarly && !alreadyClosed && (
+          <p className="text-sm" style={{ color: '#ffb347' }}>
+            Service en cours jusqu’à 2h : clôturer maintenant est anticipé, une confirmation explicite sera demandée.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn gold" onClick={save} disabled={busy || alreadyClosed}>{alreadyClosed ? 'Clôture déjà enregistrée pour ce service' : 'Enregistrer la clôture'}</button>
           <button className="btn" onClick={sendWhatsApp}>Envoyer le bilan sur WhatsApp</button>

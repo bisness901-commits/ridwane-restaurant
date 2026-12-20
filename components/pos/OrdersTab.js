@@ -252,9 +252,27 @@ export function OrderLines({ items }) {
 
 export default function OrdersTab() {
   const { orders, menu, staff, isAdmin, setStatus, removeOrder, moveOrder, reassignOrder, setOrderNote, addItems, tables, closeOrder, pendingOrders, pendingPayments, pendingMutations, retryPending, abandonPending } = usePos()
-  const [payOrder, setPayOrder] = useState(null)
-  const [editOrder, setEditOrder] = useState(null)
-  const [addOrder, setAddOrder] = useState(null)
+  // Fenêtres Paiement / Ajouter / Modifier : on ne garde que l'ID, la
+  // commande est redérivée à chaque rendu depuis `orders` à jour —
+  // avant, la fenêtre travaillait sur la photo figée à l'ouverture
+  // (articles payés ailleurs, quantités changées, commande fermée ou
+  // annulée entre-temps restaient invisibles dedans).
+  const [payOrderId, setPayOrderId] = useState(null)
+  const [editOrderId, setEditOrderId] = useState(null)
+  const [addOrderId, setAddOrderId] = useState(null)
+  const liveOf = id => (id ? orders.find(o => o.id === id) || null : null)
+  const payOrder = liveOf(payOrderId)
+  const editOrder = liveOf(editOrderId)
+  const addOrder = liveOf(addOrderId)
+  const goneOrClosed = o => !o || o.closed || o.status === 'annule'
+  // Commande fermée / annulée / disparue (ou soldée, pour le paiement) :
+  // la fenêtre se ferme d'elle-même au lieu d'agir sur une commande morte.
+  useEffect(() => {
+    if (payOrderId && (goneOrClosed(payOrder) || isRecapOrder(payOrder) || rest(payOrder) <= 0)) setPayOrderId(null)
+    if (addOrderId && goneOrClosed(addOrder)) setAddOrderId(null)
+    if (editOrderId && goneOrClosed(editOrder)) setEditOrderId(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, payOrderId, addOrderId, editOrderId])
   const [view, setView] = useState('cards') // 'cards' | 'list'
   // Équipes matin / soir (Eod, 26/11) : les équipes du matin (7h-16h) et
   // du soir (16h-2h du matin, Eod 30/11) ne sont pas les mêmes — chaque
@@ -363,7 +381,7 @@ export default function OrdersTab() {
                 {canPay && (
                   <button
                     className={'btn ' + (r > 0 && !recap ? 'gold' : 'opacity-50')}
-                    onClick={() => setPayOrder(o)}
+                    onClick={() => setPayOrderId(o.id)}
                     disabled={r <= 0 || recap}
                   >
                     Payer
@@ -373,7 +391,7 @@ export default function OrdersTab() {
                   <button
                     className="btn"
                     disabled={!!o.pendingCode}
-                    onClick={() => setEditOrder(o)}
+                    onClick={() => setEditOrderId(o.id)}
                     aria-label={'Modifier ' + o.table}
                     title="Changer de table / imprimer"
                   >
@@ -382,7 +400,7 @@ export default function OrdersTab() {
                 )}
               </div>
               {canPay && !recap && (
-                <button className="btn gold mt-2 w-full" onClick={() => setAddOrder(o)}>
+                <button className="btn gold mt-2 w-full" onClick={() => setAddOrderId(o.id)}>
                   <Icon name="plus" size={14} /> Ajouter des produits
                 </button>
               )}
@@ -404,12 +422,12 @@ export default function OrdersTab() {
       </div>
       )}
 
-      {payOrder && <PayDialog order={payOrder} onClose={() => setPayOrder(null)} />}
-      {editOrder && (
-        <MoveDialog order={editOrder} onClose={() => setEditOrder(null)} onMove={moveOrder} onReassign={reassignOrder} onSetNote={setOrderNote} />
+      {payOrder && !goneOrClosed(payOrder) && rest(payOrder) > 0 && <PayDialog key={payOrder.id} order={payOrder} onClose={() => setPayOrderId(null)} />}
+      {editOrder && !goneOrClosed(editOrder) && (
+        <MoveDialog key={editOrder.id} order={editOrder} onClose={() => setEditOrderId(null)} onMove={moveOrder} onReassign={reassignOrder} onSetNote={setOrderNote} />
       )}
-      {addOrder && (
-        <AddItemsDialog order={addOrder} onClose={() => setAddOrder(null)} onAdd={addItems} />
+      {addOrder && !goneOrClosed(addOrder) && (
+        <AddItemsDialog key={addOrder.id} order={addOrder} onClose={() => setAddOrderId(null)} onAdd={addItems} />
       )}
     </>
   )
@@ -434,6 +452,20 @@ const METHOD_LABEL = { especes: 'espèces', bankily: 'Bankily', masrivi: 'Masrvi
 export function PayList({ period: periodProp, onPeriodChange }) {
   const { orders, staff, tables, isAdmin, removeOrder, setItemQty } = usePos()
   const [quickPay, setQuickPay] = useState(null)
+  // Fenêtre paiement rapide : ligne redérivée de la commande à jour
+  // (par orderId + itemId) — prix/quantité actuels, et fermeture si la
+  // commande est fermée/annulée/disparue ou le produit déjà payé
+  // ailleurs entre-temps.
+  const quickOrder = quickPay ? orders.find(o => o.id === quickPay.orderId) || null : null
+  const quickItem = quickOrder ? (quickOrder.items || []).find(i => i.id === quickPay.itemId) || null : null
+  const quickLine =
+    quickPay && quickOrder && quickItem && !quickOrder.closed && quickOrder.status !== 'annule' && (quickItem.paidQty || 0) < quickItem.qty
+      ? { ...quickPay, name: quickItem.name, price: quickItem.price, qty: quickItem.qty, table: quickOrder.table, by: quickOrder.by || quickPay.by, takeawayNote: isTakeawayNote(quickItem.note) }
+      : null
+  useEffect(() => {
+    if (quickPay && !quickLine) setQuickPay(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, quickPay])
   // Équipes matin / soir (Eod, 26/11) : contrôlée par l'onglet Commandes
   // quand elle est dedans (periodProp), sinon son propre filtre ici
   // (onglet Liste paiement seul) — par défaut la période en cours.
@@ -675,7 +707,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
           {sections(paidGroups, true)}
         </div>
       )}
-      {quickPay && <QuickPayDialog line={quickPay} onClose={() => setQuickPay(null)} />}
+      {quickLine && <QuickPayDialog key={quickLine.orderId + ':' + quickLine.itemId} line={quickLine} onClose={() => setQuickPay(null)} />}
     </>
   )
 }
@@ -747,6 +779,18 @@ function AddItemsDialog({ order, onClose, onAdd }) {
   // commande déjà ouverte.
   const [stockCount, setStockCount] = useState({})
   const [rupture, setRupture] = useState({})
+  // MÊME réglage « Dépendance du stock » que Nouvelle commande (même
+  // clé localStorage, relu à chaque ouverture de la fenêtre) : OFF
+  // (défaut) = ni rupture ni plafond ne bloquent l'ajout ; ON = les
+  // deux bloquent, comme dans la grille. Avant, l'ajout bloquait
+  // toujours, même stock OFF dans Nouvelle commande.
+  const [stockOn] = useState(() => {
+    try {
+      return localStorage.getItem('dugout:stockdep') === '1'
+    } catch {
+      return false
+    }
+  })
   useEffect(() => {
     let alive = true
     supabaseBrowser()
@@ -804,8 +848,8 @@ function AddItemsDialog({ order, onClose, onAdd }) {
   }
 
   const change = (d, delta) => {
-    if (delta > 0 && rupture[d.id]) return
-    if (delta > 0 && atCap(d)) return toast('Stock atteint : ' + stockCap(d) + ' en cuisine pour ' + d.name, 'error')
+    if (delta > 0 && stockOn && rupture[d.id]) return
+    if (delta > 0 && stockOn && atCap(d)) return toast('Stock atteint : ' + stockCap(d) + ' en cuisine pour ' + d.name, 'error')
     if (delta > 0 && formulaForDish(d.id)) { setFormulaDish(d); return }
     // « Sur place ou Emporté ? » (Eod, 04/12) : NSNS, expresso, café au
     // lait, zrig — la fenêtre demande le choix à chaque ajout.
@@ -833,6 +877,11 @@ function AddItemsDialog({ order, onClose, onAdd }) {
   // Choix « Sur place / Emporté » validé dans la fenêtre : ajoute une
   // unité du plat dans la ligne correspondante (Emporté = 60 MRU).
   const addTakeaway = (dish, takeaway) => {
+    if (stockOn && rupture[dish.id]) { setTakeawayDish(null); return }
+    if (stockOn && atCap(dish)) {
+      setTakeawayDish(null)
+      return toast('Stock atteint : ' + stockCap(dish) + ' en cuisine pour ' + dish.name, 'error')
+    }
     const key = lineKey(dish.id, '', takeaway)
     setCart(c => {
       const cur = c[key]
@@ -843,7 +892,8 @@ function AddItemsDialog({ order, onClose, onAdd }) {
   }
 
   const addFormula = (dish, note) => {
-    if (atCap(dish)) {
+    if (stockOn && rupture[dish.id]) { setFormulaDish(null); return }
+    if (stockOn && atCap(dish)) {
       setFormulaDish(null)
       return toast('Stock atteint : ' + stockCap(dish) + ' en cuisine pour ' + dish.name, 'error')
     }
@@ -908,10 +958,10 @@ function AddItemsDialog({ order, onClose, onAdd }) {
             const rupt = rupture[d.id]
             const capped = atCap(d)
             return (
-              <article key={d.id} className="card flex flex-col overflow-hidden" style={rupt ? { borderColor: '#ef4444' } : null}>
+              <article key={d.id} className="card flex flex-col overflow-hidden" style={stockOn && rupt ? { borderColor: '#ef4444' } : null}>
                 <div
                   className="relative flex h-20 items-center justify-center"
-                  style={{ background: 'rgba(20,5,9,.4)', cursor: rupt || capped ? 'not-allowed' : 'pointer' }}
+                  style={{ background: 'rgba(20,5,9,.4)', cursor: stockOn && (rupt || capped) ? 'not-allowed' : 'pointer' }}
                   onClick={() => change(d, 1)}
                   role="button"
                   aria-label={'Ajouter ' + d.name}
@@ -939,7 +989,7 @@ function AddItemsDialog({ order, onClose, onAdd }) {
                 </div>
                 <div className="flex flex-1 flex-col gap-1 p-2">
                   <h3 className="text-sm font-bold leading-tight">{d.name}</h3>
-                  {rupt && (
+                  {stockOn && rupt && (
                     <span className="text-xs font-bold" style={{ color: '#f87171' }}>
                       Rupture : {rupt}
                     </span>
@@ -950,11 +1000,11 @@ function AddItemsDialog({ order, onClose, onAdd }) {
                         −
                       </button>
                       <b className="w-6 text-center">{qty}</b>
-                      <button className="btn qty gold" onClick={() => change(d, 1)} disabled={!!rupt || capped} aria-label={'Ajouter ' + d.name}>
+                      <button className="btn qty gold" onClick={() => change(d, 1)} disabled={stockOn && (!!rupt || capped)} aria-label={'Ajouter ' + d.name}>
                         +
                       </button>
                     </div>
-                  ) : rupt ? (
+                  ) : stockOn && rupt ? (
                     <button className="btn mt-auto w-full" disabled style={{ background: '#7f1d1d', color: '#fecaca', borderColor: '#ef4444' }}>
                       Rupture
                     </button>
@@ -998,6 +1048,7 @@ function AddItemsDialog({ order, onClose, onAdd }) {
             dish={formulaDish}
             groups={formulaForDish(formulaDish.id)?.groups || []}
             menu={menu}
+            stockOn={stockOn}
             onPick={note => addFormula(formulaDish, note)}
             onClose={() => setFormulaDish(null)}
           />

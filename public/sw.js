@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-offline-v8'
+const VERSION = 'ridwane-offline-v9'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
@@ -63,17 +63,42 @@ const MENU_PHOTOS = [
   '/brand/ico-sucre.webp'
 ]
 
+// Pages indispensables hors-ligne : leur précache doit réussir en
+// entier. Le reste du shell (icônes, logos) et les photos du menu sont
+// best-effort : un échec ne bloque pas la mise à jour.
+const CRITICAL_SHELL = ['/', '/login', '/pos', '/offline.html']
+
 self.addEventListener('install', event => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(VERSION)
-      // addAll échoue en bloc : on ajoute une par une pour être tolérant
-      await Promise.all(
-        [...SHELL, ...MENU_PHOTOS].map(url =>
-          cache.add(new Request(url, { cache: 'reload' })).catch(() => {})
-        )
+      // addAll échoue en bloc : on ajoute une par une, en notant les
+      // échecs du shell critique (20/12 c : précache incomplet).
+      const results = await Promise.all(
+        [...SHELL, ...MENU_PHOTOS].map(async url => {
+          try {
+            await cache.add(new Request(url, { cache: 'reload' }))
+            return true
+          } catch {
+            return false
+          }
+        })
       )
-      self.skipWaiting()
+      const shellOk = CRITICAL_SHELL.every(url => {
+        const idx = SHELL.indexOf(url)
+        return idx >= 0 && results[idx]
+      })
+      if (!shellOk) {
+        // Précache incomplet (réseau coupé pendant la mise à jour…) :
+        // l'installation ÉCHOUE — pas de skipWaiting, l'ancien service
+        // worker et son cache complet continuent de servir l'app, et le
+        // navigateur réessaiera l'installation au prochain contrôle de
+        // mise à jour (retour du réseau, rechargement). Avant, le
+        // nouveau SW s'activait et supprimait l'ancien cache : hors
+        // ligne cassé jusqu'au prochain passage en ligne.
+        throw new Error('Précache shell incomplet : installation reportée')
+      }
+      await self.skipWaiting()
     })()
   )
 })
@@ -81,8 +106,17 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     (async () => {
-      const keys = await caches.keys()
-      await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))
+      // Ne supprimer les anciens caches que si le nouveau contient le
+      // shell critique en entier (20/12 c) : sinon ils restent le
+      // secours hors-ligne (repli caches.match des navigations).
+      const cache = await caches.open(VERSION)
+      const shellHits = await Promise.all(
+        CRITICAL_SHELL.map(url => cache.match(url, { ignoreSearch: true }).catch(() => null))
+      )
+      if (shellHits.every(Boolean)) {
+        const keys = await caches.keys()
+        await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))
+      }
       // Navigation Preload : le réseau démarre pendant le réveil du SW.
       if (self.registration.navigationPreload) {
         await self.registration.navigationPreload.enable().catch(() => {})
@@ -154,7 +188,11 @@ self.addEventListener('fetch', event => {
           // la page précachée sans paramètres plutôt que sur « hors ligne ».
           return (
             (await cache.match(req, { ignoreSearch: true })) ||
+            // Ancien cache conservé (précache du nouveau incomplet) :
+            // il sert encore de secours plutôt qu'une page hors-ligne.
+            (await caches.match(req, { ignoreSearch: true }).catch(() => null)) ||
             (await cache.match('/offline.html')) ||
+            (await caches.match('/offline.html').catch(() => null)) ||
             new Response('Hors ligne', { status: 503, headers: { 'Content-Type': 'text/plain' } })
           )
         }

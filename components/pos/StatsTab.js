@@ -104,7 +104,10 @@ export default function StatsTab() {
     // le service de la veille — « Aujourd'hui », Matin et Soir sans date
     // choisie visent ce service-là, pas le jour calendaire.
     const svcToday = serviceDayKey(now.getTime())
-    const dayUTC = repDay || null // 'AAAA-MM-JJ' = jour de service choisi
+    // La date choisie ne vaut que pour le jour précis / Matin / Soir :
+    // « Aujourd'hui » (et 7/30 jours) vise toujours le service courant,
+    // jamais la date restée dans le sélecteur.
+    const dayUTC = (repPeriod === 'day' || repPeriod === 'matin' || repPeriod === 'soir') ? repDay || null : null
     const inPeriod = t => {
       // Fenêtres de service (lib/config.js) : jour de service 7h->7h,
       // Matin 7h-16h, Soir 16h-2h + trou 2h-7h classé soir de la veille.
@@ -351,7 +354,7 @@ export default function StatsTab() {
         </div>
       )}
       <div className="rw-dash">
-      <SegTabs value={repPeriod} onChange={setRepPeriod} options={[
+      <SegTabs value={repPeriod} onChange={v => { if (v === 'today') setRepDay(''); setRepPeriod(v) }} options={[
         { value: 'today', label: "Aujourd'hui" }, { value: '7d', label: '7 jours' }, { value: '30d', label: '30 jours' },
         { value: 'matin', label: 'Matin 7h–16h' }, { value: 'soir', label: 'Soir 16h–2h' }
       ]} />

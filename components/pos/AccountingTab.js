@@ -78,17 +78,24 @@ export default function AccountingTab() {
     const since = serviceDayWindow(shiftDayKey(svcToday, -(period - 1))).start
     // Récap ouverte : pas une recette. Annulées exclues des paiements.
     const realOrders = countedOrders(orders).filter(o => o.status !== 'annule')
-    const pays = realOrders.flatMap(o => o.pays).filter(p => p.t >= since)
+    // Même horloge que Statistiques : recette ET food cost classés sur
+    // l'heure d'OUVERTURE de la commande (o.t), pas sur l'heure du
+    // paiement — une commande du soir payée après minuit reste dans son
+    // service, et marge/food cost portent sur exactement les mêmes
+    // commandes que la recette.
+    const periodOrders = realOrders.filter(o => o.t >= since)
+    const pays = periodOrders.flatMap(o => o.pays)
     const rev = pays.reduce((a, p) => a + p.amt, 0)
     const expVar = expenses.filter(e => e.t >= since).reduce((a, e) => a + e.p, 0)
     const fixedMonthly = charges.reduce((a, c) => a + (c.frequency === 'mensuel' ? Number(c.amount) : c.frequency === 'annuel' ? Number(c.amount) / 12 : Number(c.amount) * 30), 0)
     const fixedPeriod = fixedMonthly * ((period === 1 ? 1 : period) / 30)
     const totalExp = expVar + fixedPeriod
     const net = rev - totalExp
-    // Food cost des ventes de la période (lignes vendues × coût fiche).
+    // Food cost des ventes de la période (lignes vendues × coût fiche),
+    // sur les mêmes commandes (heure d'ouverture) que la recette ci-dessus.
     let foodCost = 0
     let soldQty = 0
-    realOrders.filter(o => o.t >= since).forEach(o => o.items.forEach(i => {
+    periodOrders.forEach(o => o.items.forEach(i => {
       soldQty += i.qty
       foodCost += i.qty * (dishCost[i.menu_item_id] || 0)
     }))
@@ -105,7 +112,7 @@ export default function AccountingTab() {
       const key = shiftDayKey(svcToday, i - (nDays - 1))
       const d = new Date(key + 'T12:00:00Z')
       return { label: d.toLocaleDateString('fr-FR', { ...(nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }), timeZone: 'UTC' }),
-        a: realOrders.flatMap(o => o.pays).filter(p => serviceDayKey(p.t) === key).reduce((x, p) => x + p.amt, 0),
+        a: realOrders.filter(o => serviceDayKey(o.t) === key).flatMap(o => o.pays).reduce((x, p) => x + p.amt, 0),
         b: expenses.filter(e => serviceDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0
@@ -293,7 +300,18 @@ export default function AccountingTab() {
                   setDeletingCharge(c.id)
                   try {
                     const ok = await safeQuery(() => deleteFixedCharge(c.id))
-                    if (ok !== null) setCharges(cs => cs.filter(x => x.id !== c.id))
+                    if (ok === null) return // erreur déjà signalée par safeQuery
+                    if (ok.length) {
+                      setCharges(cs => cs.filter(x => x.id !== c.id))
+                      toast('Charge fixe supprimée')
+                    } else {
+                      // 0 ligne supprimée (déjà partie sur un autre appareil,
+                      // ou refus RLS) : on resynchronise l'écran sur la base
+                      // au lieu de retirer une charge peut-être encore là.
+                      toast('Charge introuvable en base : liste rechargée', 'error')
+                      const fresh = await safeQuery(listFixedCharges)
+                      if (fresh) setCharges(fresh)
+                    }
                   } finally {
                     setDeletingCharge(null)
                   }

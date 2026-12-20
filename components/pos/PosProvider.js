@@ -35,6 +35,75 @@ const raceGrace = promise =>
     new Promise(r => setTimeout(() => r({ settled: false }), SEND_GRACE_MS))
   ])
 
+/* ---- Cible d'une mutation (supersede, 20/12) ----
+ * Une mutation lente part en file ; si une action contraire sur la MÊME
+ * cible arrive ensuite (statut Prêt puis Attente, déplacement T2 puis
+ * T3, annulation après un statut…), l'ancienne entrée en file est
+ * remplacée (supersede) : sinon elle repartirait à la synchro APRÈS la
+ * nouvelle et écraserait le dernier choix. Clé = kind + entité visée ;
+ * l'annulation d'une commande remplace toutes ses mutations en file,
+ * et toute mutation sur une commande remplace son annulation en file
+ * (action contraire). Idem suppression de plat vs disponibilité/édition.
+ * Une création (nouveau plat, dépense) n'a pas de cible : jamais remplacée. */
+const ORDER_MUTATION_KINDS = ['status', 'cancel_order', 'close_order', 'move_order', 'reassign_order', 'set_note']
+const mutationTargetKey = (kind, payload) => {
+  const p = payload || {}
+  if (ORDER_MUTATION_KINDS.includes(kind)) return p.orderId ? kind + ':' + p.orderId : null
+  if (kind === 'item_qty') return p.itemId ? kind + ':' + p.itemId : null
+  if (kind === 'dish_toggle' || kind === 'dish_delete') return p.dishId ? kind + ':' + p.dishId : null
+  if (kind === 'dish_save') return p.id ? kind + ':' + p.id : null
+  if (kind === 'expense_delete') return p.expenseId ? kind + ':' + p.expenseId : null
+  return null
+}
+const mutationConflictKeys = (kind, payload) => {
+  const own = mutationTargetKey(kind, payload)
+  if (!own) return []
+  const entity = own.slice(kind.length + 1)
+  const keys = new Set([own])
+  if (ORDER_MUTATION_KINDS.includes(kind)) {
+    if (kind === 'cancel_order') ORDER_MUTATION_KINDS.forEach(k => keys.add(k + ':' + entity))
+    else keys.add('cancel_order:' + entity)
+  }
+  if (kind === 'dish_delete') { keys.add('dish_toggle:' + entity); keys.add('dish_save:' + entity) }
+  if (kind === 'dish_toggle' || kind === 'dish_save') keys.add('dish_delete:' + entity)
+  return [...keys]
+}
+
+/** Entrées de file qui dépendent d'une commande SERVEUR (annulation,
+ *  20/12) : ajouts sur elle, paiements sur elle, mutations sur elle ou
+ *  sur ses articles, et transitivement tout ce qui vise ces entrées
+ *  (paiement des articles d'un ajout en file, etc.). L'annulation en
+ *  file elle-même n'en fait pas partie (actQueued la remplace). */
+const serverOrderDependents = (entries, orderId, itemIds) => {
+  const direct = e => {
+    const p = e?.payload || {}
+    if (e.kind === 'order') return p.type === 'add' && p.orderId === orderId
+    if (e.kind === 'payment') return p.orderId === orderId || p.resolvedOrderId === orderId
+    if (e.kind === 'item_qty') return itemIds.has(p.itemId)
+    if (ORDER_MUTATION_KINDS.includes(e.kind)) return e.kind !== 'cancel_order' && p.orderId === orderId
+    return false
+  }
+  const picked = new Map()
+  for (const e of entries || []) if (direct(e)) picked.set(e.client_ref, e)
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const e of entries || []) {
+      if (picked.has(e.client_ref)) continue
+      const p = e?.payload || {}
+      const hits = [...picked.keys()].some(ref =>
+        (p.dependencyClientRefs || []).includes(ref) ||
+        p.orderId === 'local-' + ref ||
+        p.orderClientRef === ref ||
+        String(p.itemId || '').startsWith('local-' + ref + '-') ||
+        (p.items || []).some(i => String(i?.id || '').startsWith('local-' + ref + '-'))
+      )
+      if (hits) { picked.set(e.client_ref, e); grew = true }
+    }
+  }
+  return [...picked.values()]
+}
+
 /** Contexte partagé par tous les onglets : données + actions (toutes les actions
  *  repassent par les fonctions SQL sécurisées, jamais par une écriture directe). */
 export function usePos() {
@@ -198,6 +267,76 @@ export default function PosProvider({ staff, children }) {
   const dismissReady = useCallback(id => {
     setReadyAlerts(list => list.filter(a => a.id !== id))
   }, [])
+
+  /* ---- Envois en vol + annulations locales (20/12) ----
+   * inFlightRefs : client_ref des entrées de file en train d'être
+   * envoyées (envoi immédiat ou flush de synchro). Annuler localement
+   * une entrée en vol ne l'arrêterait pas : la commande « annulée »
+   * réapparaîtrait côté serveur à la fin de l'envoi. On BLOQUE donc
+   * l'annulation pendant l'envoi (quelques secondes, puis la commande
+   * est soit serveur — annulation normale — soit de retour en file).
+   * cancelledRefs : entrées retirées volontairement de la file
+   * (annulation locale, abandon, supersede, nettoyage de dépendants).
+   * Un flush déjà parti tient une copie de la file en mémoire et
+   * tenterait encore d'envoyer l'entrée retirée : sendOfflineOp la
+   * reconnaît ici et ne l'envoie pas. Persisté en localStorage pour
+   * couvrir aussi un autre onglet du même appareil. */
+  const inFlightRefs = useRef(new Set())
+  const directInFlight = useRef(new Map()) // clé cible mutation -> nb d'envois directs en vol
+  const cancelledRefs = useRef(new Set())
+  const CANCELLED_KEY = 'dugout:cancelled-refs'
+  const readCancelledStore = useCallback(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CANCELLED_KEY) || '{}')
+      return raw && typeof raw === 'object' ? raw : {}
+    } catch {
+      return {}
+    }
+  }, [])
+  const markCancelled = useCallback(ref => {
+    if (!ref) return
+    cancelledRefs.current.add(ref)
+    try {
+      const store = readCancelledStore()
+      const now = Date.now()
+      for (const k of Object.keys(store)) if (now - store[k] > 7 * 864e5) delete store[k]
+      store[ref] = now
+      localStorage.setItem(CANCELLED_KEY, JSON.stringify(store))
+    } catch { /* mémoire seule */ }
+  }, [readCancelledStore])
+  const unmarkCancelled = useCallback(ref => {
+    if (!ref) return
+    cancelledRefs.current.delete(ref)
+    try {
+      const store = readCancelledStore()
+      delete store[ref]
+      localStorage.setItem(CANCELLED_KEY, JSON.stringify(store))
+    } catch { /* mémoire seule */ }
+  }, [readCancelledStore])
+  const isCancelledRef = useCallback(
+    ref => !!ref && (cancelledRefs.current.has(ref) || !!readCancelledStore()[ref]),
+    [readCancelledStore]
+  )
+  /** Retire des entrées de la file en les marquant annulées (un flush
+   *  en cours ne les enverra pas). Renvoie les entrées retirées. */
+  const dropQueuedEntries = useCallback(async entries => {
+    for (const e of entries || []) {
+      markCancelled(e.client_ref)
+      await removeGeneric(e.client_ref)
+    }
+    return entries || []
+  }, [markCancelled])
+  /** Remet en file des entrées retirées (annulation refusée ensuite :
+   *  on restaure l'état d'avant, mêmes client_ref). */
+  const restoreQueuedEntries = useCallback(async entries => {
+    for (const e of entries || []) {
+      unmarkCancelled(e.client_ref)
+      try {
+        await enqueueGeneric({ kind: e.kind, client_ref: e.client_ref, payload: e.payload })
+      } catch { /* file indisponible : l'erreur d'origine est déjà affichée */ }
+    }
+    if (entries?.length) await refreshPending()
+  }, [unmarkCancelled, refreshPending])
 
   /** Tant qu'une alerte « plat prêt » est affichée, le carillon se
       répète toutes les 3 s : la serveuse l'arrête avec le bouton
@@ -592,7 +731,38 @@ export default function PosProvider({ staff, children }) {
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false
     const localTarget = [payload?.orderId, payload?.itemId, payload?.dishId, payload?.expenseId, payload?.id]
       .some(v => typeof v === 'string' && v.startsWith('local-'))
-    if (!payload?.needsPhoto && !offlineNow && !localTarget) {
+    // SUPERSEDE même cible (20/12) : une mutation lente déjà en file sur
+    // cette cible est remplacée par la nouvelle action — sinon elle
+    // repartirait à la synchro après elle et écraserait le dernier
+    // choix. Si l'ancienne est EN VOL (flush en cours), on ne peut pas
+    // la retirer : la nouvelle part en file DERRIÈRE elle (jamais en
+    // direct devant), l'ordre d'arrivée est préservé. Si un envoi
+    // DIRECT contraire est encore en vol (réseau lent, pas encore en
+    // file), on bloque brièvement : impossible de garantir l'ordre.
+    const conflictKeys = mutationConflictKeys(kind, payload)
+    const ownKey = mutationTargetKey(kind, payload)
+    if (conflictKeys.some(k => directInFlight.current.get(k))) {
+      toast('Modification en cours d’envoi : réessayez dans un instant.', 'error')
+      return false
+    }
+    let superseded = []
+    let forceQueue = false
+    if (conflictKeys.length) {
+      try {
+        const queued = await listGeneric()
+        const conflicts = queued.filter(e => conflictKeys.includes(mutationTargetKey(e.kind, e.payload)))
+        if (conflicts.some(e => inFlightRefs.current.has(e.client_ref))) {
+          forceQueue = true
+        } else if (conflicts.length) {
+          superseded = await dropQueuedEntries(conflicts)
+          await refreshPending()
+        }
+      } catch {
+        // File illisible : on garde le comportement actuel (l'envoi
+        // direct / la mise en file décideront), sans rien retirer.
+      }
+    }
+    if (!payload?.needsPhoto && !offlineNow && !localTarget && !forceQueue) {
       try {
         // 2,5 s max d'attente (fluidité 20/12) : réseau mort en silence =
         // on met en file tout de suite, l'appel direct continue derrière
@@ -600,6 +770,15 @@ export default function PosProvider({ staff, children }) {
         // réponse perdue).
         const direct = fn(clientRef)
         direct?.catch?.(() => {})
+        if (ownKey) {
+          directInFlight.current.set(ownKey, (directInFlight.current.get(ownKey) || 0) + 1)
+          const release = () => {
+            const n = (directInFlight.current.get(ownKey) || 1) - 1
+            if (n > 0) directInFlight.current.set(ownKey, n)
+            else directInFlight.current.delete(ownKey)
+          }
+          Promise.resolve(direct).then(release, release)
+        }
         const raced = await raceGrace(Promise.resolve(direct))
         if (!raced.settled) throw new Error('Délai dépassé')
         if (raced.error) throw raced.error
@@ -612,6 +791,7 @@ export default function PosProvider({ staff, children }) {
             throw new Error('failed to fetch')
           }
           toast(friendlyError(err.message), 'error')
+          await restoreQueuedEntries(superseded)
           return false
         }
         try {
@@ -638,6 +818,7 @@ export default function PosProvider({ staff, children }) {
                 : 'La demande n’a pas abouti : vérifiez dans la liste si elle est passée, puis réessayez si besoin.',
             'error'
           )
+          await restoreQueuedEntries(superseded)
           return false
         }
         // Échec réseau : on tombe dans la file ci-dessous.
@@ -653,9 +834,10 @@ export default function PosProvider({ staff, children }) {
       return true
     } catch {
       toast('Pas de connexion internet : vérifiez le Wi-Fi, puis réessayez.', 'error')
+      await restoreQueuedEntries(superseded)
       return false
     }
-  }, [sb, load, refreshPending])
+  }, [sb, load, refreshPending, dropQueuedEntries, restoreQueuedEntries])
 
   /* ---------------- commandes hors-ligne (Eod, 04/12) ----------------
    * « Même si le wifi est éteint je veut les commandes passe » : la
@@ -675,17 +857,46 @@ export default function PosProvider({ staff, children }) {
   // (order → sendPosOrderOp, payment → sendPaymentOp, phases suivantes
   // via registerOpHandler — lib/offline/dispatch.js).
   const sendOfflineOp = useCallback(async entry => {
-    const res = await dispatchSend(sb, entry)
-    // Commande synchronisée (id serveur connu, même si le déstockage
-    // doit être rejoué) : réécrire cet id exact dans les paiements /
-    // ajouts / mutations en file qui dépendent d'elle.
-    if (entry?.kind === 'order' && res?.orderId) {
-      try {
-        await resolveLocalOrderDependents(entry.client_ref, res.orderId)
-      } catch { /* repli : résolution par client_ref exact (pay-send) */ }
+    // Entrée annulée localement après la lecture de la file par un
+    // flush (annulation locale, abandon, supersede, nettoyage) : ne
+    // jamais l'envoyer, sinon la commande/modification « annulée »
+    // réapparaîtrait côté serveur. ok:true = le flush la retire de la
+    // file sans la compter refusée ; ses dépendants ont été annulés
+    // avec elle et seront sautés de la même façon.
+    if (entry?.client_ref && isCancelledRef(entry.client_ref)) {
+      return { ok: true, cancelledLocally: true }
     }
-    return res
-  }, [sb])
+    if (entry?.client_ref) inFlightRefs.current.add(entry.client_ref)
+    try {
+      const res = await dispatchSend(sb, entry)
+      // Annulée PENDANT l'envoi (autre onglet : ici l'annulation est
+      // bloquée en vol) mais la commande est quand même créée côté
+      // serveur : réconcilier en mettant son annulation en file.
+      if (
+        entry?.kind === 'order' &&
+        entry?.payload?.type !== 'add' &&
+        res?.orderId &&
+        isCancelledRef(entry.client_ref)
+      ) {
+        try {
+          await enqueueGeneric({ kind: 'cancel_order', client_ref: newClientRef(), payload: { orderId: res.orderId } })
+          await refreshPending()
+        } catch { /* la commande réapparaîtra dans la liste, annulable à la main */ }
+        return res
+      }
+      // Commande synchronisée (id serveur connu, même si le déstockage
+      // doit être rejoué) : réécrire cet id exact dans les paiements /
+      // ajouts / mutations en file qui dépendent d'elle.
+      if (entry?.kind === 'order' && res?.orderId) {
+        try {
+          await resolveLocalOrderDependents(entry.client_ref, res.orderId)
+        } catch { /* repli : résolution par client_ref exact (pay-send) */ }
+      }
+      return res
+    } finally {
+      if (entry?.client_ref) inFlightRefs.current.delete(entry.client_ref)
+    }
+  }, [sb, isCancelledRef, refreshPending])
 
   // Handlers des autres mutations (Phase 3) : le dispatch route chaque
   // kind vers sendMutationOp (lib/offline/mutation-send.js). Sans ça,
@@ -741,14 +952,23 @@ export default function PosProvider({ staff, children }) {
    *  ce paiement ne partira jamais — on le retire de la file après
    *  vérification par l'utilisateur (la confirmation est dans l'UI). */
   const abandonPending = useCallback(async clientRef => {
+    // Envoi en vol : abandonner maintenant ne l'arrêterait pas (il
+    // aboutirait quand même) — on bloque, réessayer dans un instant.
+    if (inFlightRefs.current.has(clientRef)) {
+      toast('Synchronisation en cours : réessayez dans un instant.', 'error')
+      return
+    }
     try {
+      // Marquée annulée avant le retrait : un flush déjà parti, qui
+      // tient une copie de la file, ne l'enverra pas.
+      markCancelled(clientRef)
       await removeGeneric(clientRef)
     } catch {
       toast('Stockage local indisponible : le paiement en conflit est conservé à l’écran.', 'error')
       return
     }
     await refreshPending()
-  }, [refreshPending])
+  }, [refreshPending, markCancelled])
 
   /**
    * Envoie une commande (nouvelle ou ajout) via la file hors-ligne.
@@ -831,6 +1051,12 @@ export default function PosProvider({ staff, children }) {
       return { ok: false, queued: true }
     }
     const res = raced.value || { ok: false, status: 500 }
+    if (res.cancelledLocally) {
+      // Annulée localement avant l'envoi : pas de ticket, pas de
+      // « Commande enregistrée » — elle n'est jamais partie.
+      await refreshPending()
+      return { ok: false, queued: false, cancelled: true }
+    }
     if (res.ok) {
       if (willPrint) await printLocal()
       await removeGeneric(clientRef)
@@ -1121,6 +1347,10 @@ export default function PosProvider({ staff, children }) {
           return true
         }
         const res = raced.value || { ok: false, status: 500 }
+        if (res.cancelledLocally) {
+          await refreshPending()
+          return false
+        }
         if (res.ok) {
           await removeGeneric(clientRef)
           await refreshPending()
@@ -1170,12 +1400,31 @@ export default function PosProvider({ staff, children }) {
         // ajouts en file). Sans ça, l'annulation visait un id local
         // inconnu de la base et ne partait pas (Eod, 20/12).
         if (isLocalOrderId(id)) {
+          let refs
           try {
-            const refs = cancelLocalOrderRefs(await listGeneric(), id)
-            for (const ref of refs) await removeGeneric(ref)
+            refs = cancelLocalOrderRefs(await listGeneric(), id)
           } catch {
             // File illisible : on ne prétend pas annulée, l'écran garde
             // la commande affichée (refreshPending ne l'efface pas).
+            toast('Stockage local indisponible : commande conservée à l’écran, réessayez.', 'error')
+            return false
+          }
+          // Envoi en vol (commande ou un de ses dépendants) : annuler
+          // maintenant ne l'arrêterait pas, la commande réapparaîtrait
+          // côté serveur. On bloque quelques secondes ; ensuite elle
+          // est serveur (annulation normale) ou de retour en file.
+          if (refs.some(ref => inFlightRefs.current.has(ref))) {
+            toast('Commande en cours d’envoi : réessayez dans un instant.', 'error')
+            return false
+          }
+          try {
+            // Marquées annulées avant le retrait : un flush déjà parti
+            // (copie de la file en mémoire) ne les enverra pas.
+            for (const ref of refs) {
+              markCancelled(ref)
+              await removeGeneric(ref)
+            }
+          } catch {
             toast('Stockage local indisponible : commande conservée à l’écran, réessayez.', 'error')
             return false
           }
@@ -1183,15 +1432,52 @@ export default function PosProvider({ staff, children }) {
           toast('Commande annulée')
           return true
         }
+        // Commande SERVEUR avec des dépendants encore en file (ajout,
+        // paiement, mutation…) : un paiement en file BLOQUE
+        // l'annulation (l'argent est déjà pris hors-ligne : il doit
+        // d'abord partir — ou être abandonné s'il est en conflit —
+        // sinon il viserait une commande annulée et sa trace serait
+        // perdue). Les autres dépendants sont NETTOYÉS de la file :
+        // un ajout/statut/déplacement en file ne doit pas s'appliquer
+        // après l'annulation (articles ressuscités, statut écrasé).
+        // Si l'annulation est refusée, les dépendants sont restaurés.
+        let dependents = []
+        try {
+          const entries = await listGeneric()
+          const order = orders.find(o => o.id === id)
+          const itemIds = new Set((order?.items || []).map(i => i.id))
+          dependents = serverOrderDependents(entries, id, itemIds)
+        } catch {
+          toast('Stockage local indisponible : commande conservée à l’écran, réessayez.', 'error')
+          return false
+        }
+        if (dependents.some(e => e.kind === 'payment')) {
+          toast('Paiement hors-ligne en attente sur cette commande : synchronisez-le d’abord (ou abandonnez-le s’il est en conflit), puis annulez.', 'error')
+          return false
+        }
+        if (dependents.some(e => inFlightRefs.current.has(e.client_ref))) {
+          toast('Synchronisation en cours sur cette commande : réessayez dans un instant.', 'error')
+          return false
+        }
+        let dropped = []
+        try {
+          dropped = await dropQueuedEntries(dependents)
+          if (dropped.length) await refreshPending()
+        } catch {
+          toast('Stockage local indisponible : commande conservée à l’écran, réessayez.', 'error')
+          return false
+        }
         // Annuler = statut « annule » (staff_cancel_order), JAMAIS une
         // suppression définitive — surtout une commande déjà payée :
         // la trace (lignes + paiements) doit rester en base, exclue des
         // chiffres par le statut. (Rejeu hors-ligne : le handler
         // cancel_order de lib/offline/mutation-send.js fait encore
         // delete-then-cancel — hors domaine ici, à corriger là-bas.)
-        return actQueued('Commande annulée', 'cancel_order', { orderId: id }, () =>
+        const cancelled = await actQueued('Commande annulée', 'cancel_order', { orderId: id }, () =>
           sb.rpc('staff_cancel_order', { p_order: id })
         )
+        if (!cancelled) await restoreQueuedEntries(dropped)
+        return cancelled
       },
 
       /** Annuler UNE unité d'un produit (Eod, 28/11) : chaque produit a son
@@ -1214,12 +1500,26 @@ export default function PosProvider({ staff, children }) {
           for (const entry of entries) {
             const payload = setLocalItemQtyPayload(entry, itemId, qty)
             if (payload === undefined) continue
+            // Envoi en vol : réécrire/retirer l'entrée ne changerait
+            // rien à l'envoi déjà parti (quantité perdue, commande
+            // ressuscitée) — on bloque, réessayer dans un instant.
+            if (inFlightRefs.current.has(entry.client_ref)) {
+              toast('Commande en cours d’envoi : réessayez dans un instant.', 'error')
+              return false
+            }
             try {
               if (payload === null) {
                 // Dernier article annulé = commande annulée : on retire
                 // aussi ses paiements / ajouts en file, sans orphelin.
                 const refs = cancelLocalOrderRefs(entries, 'local-' + entry.client_ref)
-                for (const ref of refs) await removeGeneric(ref)
+                if (refs.some(ref => inFlightRefs.current.has(ref))) {
+                  toast('Commande en cours d’envoi : réessayez dans un instant.', 'error')
+                  return false
+                }
+                for (const ref of refs) {
+                  markCancelled(ref)
+                  await removeGeneric(ref)
+                }
               } else {
                 await updateGeneric(entry.client_ref, { payload })
               }
@@ -1360,7 +1660,12 @@ export default function PosProvider({ staff, children }) {
       deleteDish: async (id) => {
         // Plat encore en file : on retire son entrée de la file.
         if (String(id || '').startsWith('local-')) {
+          if (inFlightRefs.current.has(String(id).slice(6))) {
+            toast('Plat en cours d’envoi : réessayez dans un instant.', 'error')
+            return false
+          }
           try {
+            markCancelled(String(id).slice(6))
             await removeGeneric(String(id).slice(6))
           } catch {
             toast('Stockage local indisponible : plat conservé à l’écran, réessayez.', 'error')
@@ -1455,7 +1760,12 @@ export default function PosProvider({ staff, children }) {
       deleteExpense: async (id) => {
         // Dépense encore en file : on retire son entrée de la file.
         if (String(id || '').startsWith('local-')) {
+          if (inFlightRefs.current.has(String(id).slice(6))) {
+            toast('Dépense en cours d’envoi : réessayez dans un instant.', 'error')
+            return false
+          }
           try {
+            markCancelled(String(id).slice(6))
             await removeGeneric(String(id).slice(6))
           } catch {
             toast('Stockage local indisponible : dépense conservée à l’écran, réessayez.', 'error')
@@ -1469,7 +1779,7 @@ export default function PosProvider({ staff, children }) {
         )
       }
     }),
-    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated, ordersTruncated]
+    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated, ordersTruncated, markCancelled, dropQueuedEntries, restoreQueuedEntries]
   )
 
   return <PosCtx.Provider value={api}>{children}</PosCtx.Provider>

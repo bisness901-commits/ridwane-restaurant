@@ -226,6 +226,14 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   // unité du plat dans la ligne correspondante (Emporté = note « Emporté »,
   // 60 MRU au ticket ; Sur place = ligne normale à 50 MRU).
   const addTakeaway = (dish, takeaway) => {
+    // Revérifié au moment du choix : rupture / plafond (stock ON) —
+    // change() les a déjà testés avant d'ouvrir la fenêtre, mais le
+    // panier a pu bouger entre-temps.
+    if (stockOn && rupture[dish.id]) { setTakeawayDish(null); return }
+    if (stockOn && atCap(dish)) {
+      setTakeawayDish(null)
+      return toast('Stock atteint : ' + fmtStock(stockCap(dish), stockCount[dish.id]?.unit) + ' en cuisine pour ' + dish.name, 'error')
+    }
     const key = lineKey(dish.id, '', takeaway)
     setCart(c => {
       const cur = c[key]
@@ -240,6 +248,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
     // Plafond stock aussi pour la formule (si la formule elle-même a un
     // article de stock) ; les choix café/jus en rupture sont déjà grisés
     // dans la fenêtre de choix — sauf si la dépendance du stock est désactivée.
+    if (stockOn && rupture[dish.id]) { setFormulaDish(null); return }
     if (stockOn && atCap(dish)) {
       setFormulaDish(null)
       return toast('Stock atteint : ' + fmtStock(stockCap(dish), stockCount[dish.id]?.unit) + ' en cuisine pour ' + dish.name, 'error')
@@ -254,12 +263,34 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   }
 
   const setLineNote = (key, v) => setCart(c => ({ ...c, [key]: { ...c[key], note: v.slice(0, 140) } }))
-  const changeLine = (l, delta) => setCart(c => {
-    const cur = c[l.key]; if (!cur) return c
-    const qty = cur.qty + delta
-    if (qty <= 0) { const next = { ...c }; delete next[l.key]; return next }
-    return { ...c, [l.key]: { ...cur, qty: Math.min(qty, 99) } }
-  })
+  // Boutons − / + du panier : le + respecte la MÊME dépendance stock
+  // que la grille (rupture + plafond, stock ON seulement) — avant, on
+  // pouvait dépasser le stock depuis le récap alors que la grille
+  // bloquait. Le − reste toujours libre.
+  const changeLine = (l, delta) => {
+    if (delta > 0 && stockOn) {
+      const dish = menu.find(d => d.id === l.id)
+      if (rupture[l.id]) return toast('Rupture : ' + rupture[l.id] + ' — ' + l.name + ' ne peut plus être ajouté', 'error')
+      if (dish && atCap(dish)) return toast('Stock atteint : ' + fmtStock(stockCap(dish), stockCount[dish.id]?.unit) + ' en cuisine pour ' + dish.name, 'error')
+    }
+    setCart(c => {
+      const cur = c[l.key]; if (!cur) return c
+      const qty = cur.qty + delta
+      if (qty <= 0) { const next = { ...c }; delete next[l.key]; return next }
+      return { ...c, [l.key]: { ...cur, qty: Math.min(qty, 99) } }
+    })
+  }
+
+  // Après un envoi pris en compte : panier vidé ET recherche du haut
+  // (topQ, dans PosApp) effacée — sinon le menu restait filtré sur le
+  // plat cherché pour la commande suivante.
+  const resetAfterSend = () => {
+    setCart({})
+    setNote('')
+    setTable(defaultTable)
+    setById('')
+    setQ('')
+  }
 
   const send = async () => {
     if (!table) { toast('Choisissez une table', 'error'); return false }
@@ -271,10 +302,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
     // compte — on vide le panier comme si elle était partie.
     const done = r?.ok || r?.queued
     if (done) {
-      setCart({})
-      setNote('')
-      setTable(defaultTable)
-      setById('')
+      resetAfterSend()
       onDone?.()
     }
     return done
@@ -289,18 +317,12 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
     const r = await placeOrder(table, sendLines, note, byId || null)
     setBusy(false)
     if (r?.ok) {
-      setCart({})
-      setNote('')
-      setTable(defaultTable)
-      setById('')
+      resetAfterSend()
       onNavigate?.('paylist')
     } else if (r?.queued) {
       // Hors-ligne : la commande partira seule, et ne sera payable
       // qu'après la synchro — on vide le panier sans aller payer.
-      setCart({})
-      setNote('')
-      setTable(defaultTable)
-      setById('')
+      resetAfterSend()
     }
   }
 
@@ -609,7 +631,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
                       <div className="rw-qty">
                         <button type="button" onClick={() => changeLine(l, -1)} aria-label={'Retirer ' + l.name}>−</button>
                         <b>{l.qty}</b>
-                        <button type="button" className="plus" onClick={() => changeLine(l, 1)} aria-label={'Ajouter ' + l.name}>+</button>
+                        <button type="button" className="plus" onClick={() => changeLine(l, 1)} disabled={stockOn && (!!rupture[l.id] || (dish ? atCap(dish) : false))} aria-label={'Ajouter ' + l.name}>+</button>
                       </div>
                       <div className="mt-1 text-sm font-bold">{M(unit * l.qty)}</div>
                     </div>

@@ -238,7 +238,7 @@ test('pos-send ajout : orderId serveur -> staff_add_items_to_order exact, pas de
   assert.ok(!calls.some(c => c.fn === 'staff_place_order'), 'jamais staff_place_order (fusion par table) pour un ajout')
 })
 
-test('pos-send ajout : sans orderId serveur -> file, aucun appel', async () => {
+test('pos-send ajout : sans orderId serveur -> file, résolution seule, aucun ajout deviné', async () => {
   const calls = []
   const sb = { rpc: async (fn, args) => { calls.push({ fn, args }); return { data: null, error: null } } }
   for (const orderId of ['local-ord-a', null, undefined]) {
@@ -250,7 +250,12 @@ test('pos-send ajout : sans orderId serveur -> file, aucun appel', async () => {
     assert.equal(res.status, 500)
     assert.equal(res.waiting, true)
   }
-  assert.equal(calls.length, 0, 'aucun appel serveur tant que la commande n’est pas synchronisée')
+  // 20/12 c : l'orderId local tente la résolution exacte par client_ref
+  // (staff_resolve_offline_order, réponse null ici = pas synchronisée) ;
+  // sans identité du tout, aucun appel. Jamais staff_add_items_to_order
+  // ni staff_place_order (fusion par table) tant que ce n'est pas résolu.
+  assert.deepEqual(calls.map(c => c.fn), ['staff_resolve_offline_order'])
+  assert.equal(calls[0].args.p_client_ref, 'ord-a')
 })
 
 test('déstockage : rejoué au renvoi (tries > 0), échec réseau -> entrée gardée', async () => {
