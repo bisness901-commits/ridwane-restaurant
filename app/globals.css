@@ -602,10 +602,14 @@ body{overflow-x:clip}
 .rw-hello img{width:38px;height:38px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #d9b43f}
 .rw-hello small{display:block;color:#75806f;font-size:.72rem;line-height:1}
 .rw-hello b{color:#0b4d33;line-height:1.15}
-.rw-rubriques{gap:1.15rem}
+.rw-rubriques{gap:.85rem}
 .rw-rubrique{border-radius:1.3rem!important}
-.rw-rubrique img{height:225px}
-.rw-rubrique .rw-rub-label{padding:1rem 1.1rem;font-size:1.2rem}
+/* Photos un peu moins hautes, proportionnelles à l'écran (Eod, 20/12) :
+   sur portable, les noms des rubriques du bas étaient serrés/collés au
+   bord bas, à peine visibles. En dvh, les deux rangées + leurs noms
+   tiennent entièrement sans défiler. */
+.rw-rubrique img{height:clamp(120px,21dvh,185px)}
+.rw-rubrique .rw-rub-label{padding:.75rem 1.05rem;font-size:1.12rem}
 @media(min-width:1024px){
   .rw-pos .pos-order-grid{grid-template-columns:minmax(0,1fr) 340px!important;align-items:start}
   .rw-cart{position:sticky;top:76px;max-height:calc(100dvh - 92px);overflow-y:auto}
