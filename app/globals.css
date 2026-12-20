@@ -850,3 +850,70 @@ body{overflow-x:clip}
 @media print{
   .rw-pos .card,.rw-client .card,.rw-cart,.rw-rubrique,.rw-pos .btn,.rw-client .btn{box-shadow:none!important}
 }
+
+/* ===== Portable : 3 colonnes + panneau commande visibles (Eod, 20/12) =====
+   Capture d'Eod sur son portable : seulement 2 colonnes visibles, Jus et
+   Douceurs coupés à droite, panneau Ma commande absent. Cause : les
+   pistes 1fr des rubriques gardaient la largeur minimale du contenu
+   (photos) et poussaient la 3e colonne et le panneau hors écran.
+   Correctif : pistes minmax(0,1fr) partout, cartes min-width:0, et
+   disposition compacte portable dès 768px quelle que soit la hauteur,
+   pour que les 6 rubriques + leurs noms tiennent sans défiler. */
+.rw-rubriques{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rw-rubrique{min-width:0}
+.rw-rubrique img{max-width:100%}
+@media(min-width:768px){
+  .rw-pos .pos-order-grid{grid-template-columns:minmax(0,1fr) clamp(250px,25vw,340px)!important;gap:.7rem;align-items:start}
+  .rw-pos .rw-cart{position:sticky;top:70px;max-height:calc(100dvh - 82px);overflow-y:auto}
+  .rw-pos .rw-rubriques{grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+  .rw-pos .rw-order-left>*+*{margin-top:.6rem!important}
+  .rw-pos .rw-menu-section{padding:.5rem .7rem .65rem!important}
+  .rw-pos .rw-menu-head{margin-bottom:.15rem!important}
+  .rw-pos .rw-menu-intro{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.55rem;align-items:center}
+  .rw-pos .rw-menu-intro .chip{white-space:nowrap}
+  .rw-pos .rw-menu-intro h3{margin:0!important;font-size:1.05rem;line-height:1.15}
+  .rw-pos .rw-menu-intro p{grid-column:1/-1;margin:.1rem 0 .4rem!important;font-size:.72rem;line-height:1.2}
+  .rw-pos .rw-menu-intro .rw-rubriques{grid-column:1/-1}
+  .rw-pos .rw-rubrique img{height:clamp(72px,15.5dvh,150px)}
+  .rw-pos .rw-rubrique .rw-rub-label{min-height:40px;flex-wrap:wrap;gap:.1rem .45rem;padding:.35rem .6rem;font-size:.98rem;line-height:1.15}
+  .rw-pos .rw-rubrique .rw-rub-label>span{min-width:0;overflow-wrap:anywhere}
+  .rw-pos .rw-rubrique .rw-rub-label small{white-space:nowrap;font-size:.78rem}
+  .rw-pos .rw-table-section{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem!important}
+  .rw-pos .rw-table-section h2{margin:0!important;font-size:1.05rem;white-space:nowrap}
+  .rw-pos .rw-table-section .btn{flex:1;min-height:48px}
+  .rw-pos .rw-table-section p{margin:0!important}
+  .rw-pos main{padding:.4rem .65rem .5rem!important}
+  .rw-pos .pos-neworder{padding-bottom:0!important}
+  .rw-pos .pos-sendbar{display:none!important}
+}
+@media(min-width:768px) and (max-width:900px){
+  .rw-pos .rw-loc,.rw-pos .rw-hello>span{display:none}
+  .rw-pos .rw-rubrique .rw-rub-label{font-size:.9rem}
+}
+/* Contours liquid glass renforcés, bien visibles comme la maquette
+   contours ordinateur validée par Eod (20/12) : liseré vert plus
+   présent, bord blanc plus épais, ombre verre plus marquée. */
+.rw-pos,.rw-client{--rw-contour-vert:rgba(94,168,128,.62);--rw-contour-ombre:rgba(74,110,86,.2)}
+.rw-pos .card,.rw-client .card,.rw-cart,.rw-rubrique,.rw-banner,.rw-more-sheet{
+  border:2px solid var(--rw-contour)!important;
+  box-shadow:0 0 0 1.5px var(--rw-contour-vert),0 18px 38px var(--rw-contour-ombre),inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.65)!important;
+}
+.rw-side{border-right:2px solid var(--rw-contour)!important;box-shadow:1.5px 0 0 var(--rw-contour-vert),16px 0 36px rgba(74,110,86,.1),inset -1px 0 0 rgba(255,255,255,.75)!important}
+.rw-top{border-bottom:2px solid var(--rw-contour)!important;box-shadow:0 1.5px 0 var(--rw-contour-vert),0 14px 30px rgba(74,110,86,.09),inset 0 1px 0 #fff!important}
+.rw-bottomnav{border:2px solid var(--rw-contour)!important;box-shadow:0 0 0 1.5px var(--rw-contour-vert),0 20px 42px rgba(74,110,86,.22),inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.55)!important}
+.rw-pos .btn,.rw-client .btn,.rw-search,.rw-topbtn,.rw-pos .inp,.rw-client .inp,.rw-pos .chip,.rw-client .chip{
+  border:2px solid var(--rw-contour)!important;
+  box-shadow:0 0 0 1.5px var(--rw-contour-vert),0 10px 22px rgba(74,110,86,.1),inset 0 1px 0 #fff!important;
+}
+@media print{
+  .rw-pos .card,.rw-client .card,.rw-cart,.rw-rubrique{box-shadow:none!important}
+}
+/* Téléphone inchangé : 2 colonnes (le bloc portable ci-dessus ne doit
+   pas écraser la règle téléphone, placée plus haut dans le fichier). */
+@media(max-width:767px){
+  .rw-rubriques{grid-template-columns:1fr 1fr;gap:.65rem}
+  .rw-rubrique img{height:104px}
+}
+/* Fond blanc pur « blanc eau » bien visible (Eod, 20/12) : blanc pur
+   dominant partout, reflets eau à peine verts/bleutés, aucun crème. */
+.rw-pos,.rw-client{background:radial-gradient(900px 520px at 12% -8%,rgba(190,228,220,.22),transparent 60%),radial-gradient(820px 520px at 96% 0%,rgba(200,232,240,.2),transparent 58%),linear-gradient(160deg,#ffffff,#ffffff 60%,#fbfefd)}
