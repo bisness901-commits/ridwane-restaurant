@@ -57,7 +57,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   const [noteText, setNoteText] = useState('')
   const [clientName, setClientName] = useState('')
   const [confirmation, setConfirmation] = useState(null)
-  const [cartOpen, setCartOpen] = useState(false) // téléphone : panneau commande en feuille du bas
+  const [cartOpen, setCartOpen] = useState(false)
+  const [q, setQ] = useState('') // téléphone : panneau commande en feuille du bas
 
   const tableLabel = useMemo(() => {
     const found = tables.find(x => x.code === code)
@@ -275,7 +276,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
 
   const grandTotal = cartTotal
 
-  const dishes = useMemo(() => menu.filter(m => cat === 'Tous' || m.category_slug === cat), [menu, cat])
+  const dishes = useMemo(() => menu.filter(m => (cat === 'Tous' || m.category_slug === cat) && (!q.trim() || m.name.toLowerCase().includes(q.trim().toLowerCase()))), [menu, cat, q])
 
   // Rubriques du menu : seulement celles qui ont au moins un plat —
   // sinon cliquer dessus donne un menu vide (Eod, 26/11 : « quand on
@@ -364,18 +365,23 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           <div className="lg:col-span-2">
             {loading ? (
               <p className="mut">Chargement du menu…</p>
-            ) : cat === 'Tous' ? (
+            ) : cat === 'Tous' && !q.trim() ? (
               // Vue rubriques (Eod, 26/11) : une image par catégorie. On clique
               // sur l'image, on voit tous les plats de la rubrique, on choisit,
               // puis on revient ici pour une autre rubrique avant de lancer.
               <div>
+                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
+                <button type="button" className="rw-phone-hero" onClick={() => setCat(navCats[0]?.id || 'Tous')}>
+                  <img src="/produits/menu-premium.webp" alt="Menu Premium" />
+                  <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
+                </button>
                 <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
+                <div className="rw-cat-row grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                   {catCards.map(c => (
                     <button
                       key={c.id}
                       type="button"
-                      className="card rise flex flex-col overflow-hidden text-left"
+                      className="rw-cat-round card rise flex flex-col overflow-hidden text-left"
                       onClick={() => setCat(c.id)}
                     >
                       <div className="relative flex h-32 items-center justify-center text-4xl sm:h-44" style={{ background: 'rgba(20,5,9,.4)' }}>
@@ -396,7 +402,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-1 items-baseline justify-between gap-2 p-3">
+                      <div className="rw-cat-label flex flex-1 items-baseline justify-between gap-2 p-3">
                         <span className="serif font-bold leading-tight">{c.label}</span>
                         <span className="mut whitespace-nowrap text-xs">{c.count} plat{c.count > 1 ? 's' : ''}</span>
                       </div>
@@ -406,8 +412,9 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               </div>
             ) : (
               <div>
+                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
                 <div className="mb-3 flex items-center gap-3">
-                  <button type="button" className="btn sm" onClick={() => setCat('Tous')}>
+                  <button type="button" className="btn sm" onClick={() => { setCat('Tous'); setQ('') }}>
                     ← Rubriques
                   </button>
                   <h3 className="serif text-lg font-bold">{navCats.find(c => c.id === cat)?.label || cat}</h3>
@@ -472,8 +479,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                               <button className="btn qty" onClick={() => changeDishQty(m, 1)} aria-label={'Ajouter ' + m.name}>+</button>
                             </span>
                           ) : (
-                            <button className="rw-dish-add btn gold" onClick={() => addToCart(m)}>
-                              + Ajouter
+                            <button className="rw-dish-add btn gold" onClick={() => addToCart(m)} aria-label={'Ajouter ' + m.name}>
+                              <span className="rw-add-full">+ Ajouter</span><span className="rw-add-plus" aria-hidden="true">+</span>
                             </button>
                           )}
                         </div>

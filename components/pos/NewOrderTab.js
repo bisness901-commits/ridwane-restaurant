@@ -325,7 +325,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
     const rupt = rupture[d.id]
     const capped = atCap(d)
     return (
-      <article key={d.id} className="card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms', ...(stockOn && rupt ? { borderColor: '#ef4444' } : null) }}>
+      <article key={d.id} className="rw-dish card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms', ...(stockOn && rupt ? { borderColor: '#ef4444' } : null) }}>
         <div
           className={'relative flex items-center justify-center ' + (large ? 'h-32' : 'h-28')}
           style={{ background: 'rgba(20,5,9,.4)', ...(isServeuse && (!stockOn || !rupt) ? { cursor: 'pointer' } : null) }}
@@ -403,8 +403,8 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
               Rupture
             </button>
           ) : (
-            <button className="btn gold mt-auto w-full" onClick={() => change(d, 1)}>
-              + Ajouter
+            <button className="rw-dish-add btn gold mt-auto w-full" onClick={() => change(d, 1)} aria-label={'Ajouter ' + d.name}>
+              <span className="rw-add-full">+ Ajouter</span><span className="rw-add-plus" aria-hidden="true">+</span>
             </button>
           )}
         </div>
@@ -489,6 +489,10 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             // l'image, on voit tous les plats de la rubrique, on choisit,
             // puis on revient ici pour une autre rubrique avant de lancer.
             <div className="rw-menu-intro">
+              <button type="button" className="rw-phone-hero" onClick={() => catCards[0] && setCat(catCards[0].slug)}>
+                <img src="/produits/menu-premium.webp" alt="Menu Premium" />
+                <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
+              </button>
               <span className="chip" style={{fontSize:'.62rem',padding:'.1rem .5rem'}}>♛ NOTRE MENU</span><h3 className="serif mb-0 mt-0.5 text-base font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-1.5 text-xs">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
               <div className="rw-rubriques">
                 {catCards.map(c => (
