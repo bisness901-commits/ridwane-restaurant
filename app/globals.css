@@ -962,3 +962,11 @@ html[data-theme="dark"] .rw-pos .inp:focus,html[data-theme="dark"] .rw-client .i
   html[data-theme="dark"] .rw-pos,html[data-theme="dark"] .rw-client{background:#fff!important;color:#000}
   html[data-theme="dark"] .rw-pos .card,html[data-theme="dark"] .rw-client .card,html[data-theme="dark"] .rw-cart{background:#fff!important;color:#000;box-shadow:none!important}
 }
+
+/* Logo bouton (Eod, 20/12) : le logo Ridwane ramène au choix
+   Admin / Serveuse, barre latérale et barre du haut. */
+.rw-logo{cursor:pointer}
+.rw-logo:active,.rw-hello-btn:active{transform:scale(.97)}
+.rw-hello-btn{background:none;border:0;padding:0;cursor:pointer;font:inherit;text-align:left}
+.rw-client-logo{cursor:pointer;text-decoration:none;color:inherit}
+.rw-client-logo:active{transform:scale(.97)}

@@ -71,7 +71,8 @@ export default function PosApp({ onBackToMenu }) {
       sessionStorage.removeItem(APP_ENTRY_STORAGE_KEY)
     } catch {}
     await supabaseBrowser()?.auth.signOut()
-    window.location.href = '/'
+    // Logo = bouton (Eod, 20/12) : ramène au choix du côté Admin / Serveuse.
+    window.location.href = '/login'
   }
 
   const visibleTabs = TABS.filter(t => can(staff?.role, t.level) && (t.key !== 'qr' || CLIENT_ORDERING))
@@ -86,7 +87,7 @@ export default function PosApp({ onBackToMenu }) {
             elle devient une barre du haut défilante. Tap logo = verrouiller
             (changer de profil), comme avant. */}
         <aside className="rw-side">
-          <button type="button" className="rw-logo" onClick={logout} disabled={busy} aria-label="Verrouiller — changer de profil">
+          <button type="button" className="rw-logo" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse">
             <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={74} height={74} />
             <span>
               <b>Ridwane</b>
@@ -122,7 +123,7 @@ export default function PosApp({ onBackToMenu }) {
             <button type="button" className="rw-topbtn" onClick={() => setTab(can(staff?.role, 'o') ? 'new' : 'orders')} aria-label="Panier — commande en cours">
               🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
             </button>
-            <span className="rw-hello"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></span>
+            <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
             <span className="flex items-center gap-2">
               {offlineSince !== null && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>

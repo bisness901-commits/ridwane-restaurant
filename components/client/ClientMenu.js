@@ -316,7 +316,9 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     <div className="rw-client min-h-dvh">
       <header className="bar sticky top-0 z-20" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
+          {/* Logo bouton (Eod, 20/12) : ici aussi, le logo ramène au
+              choix du côté administrateur / serveur. */}
+          <a href="/login" className="rw-client-logo flex items-center gap-3" aria-label="Logo Ridwane — choix administrateur / serveur" title="Choix administrateur / serveur">
             <span
               className="gt flex h-11 w-11 items-center justify-center rounded-xl"
               style={{ border: '1px solid var(--gold)', background: 'rgba(217,180,63,.08)' }}
@@ -329,7 +331,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               </div>
               <div className="mut text-xs">{BRAND.tag}</div>
             </div>
-          </div>
+          </a>
           <div className="flex flex-wrap items-center gap-2">
             <ThemeToggle />
             <button className="btn on" onClick={() => setPicker(true)} title="Changer de table">
