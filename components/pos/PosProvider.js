@@ -19,6 +19,21 @@ import { isAutoPrintOn, printLocalTicket } from './PrintStation'
 
 const PosCtx = createContext(null)
 
+// Fluidité (Eod, 20/12 : « pas d'arrêt si le réseau part instantanément ») :
+// si le réseau meurt sans que le téléphone le détecte (navigator.onLine
+// reste vrai), un envoi peut pendre jusqu'à son délai de 10 s — le bouton
+// restait sur « Envoi… » et l'écran semblait figé. On n'attend donc que
+// 2,5 s la réponse immédiate : passé ce délai, l'opération est déjà en
+// file IndexedDB, on libère l'écran tout de suite (« gardée, elle partira
+// seule ») et l'envoi continue en arrière-plan ; s'il aboutit, on retire
+// l'entrée de la file (client_ref déduplique côté serveur, aucun doublon).
+const SEND_GRACE_MS = 2500
+const raceGrace = promise =>
+  Promise.race([
+    promise.then(v => ({ settled: true, value: v }), e => ({ settled: true, error: e })),
+    new Promise(r => setTimeout(() => r({ settled: false }), SEND_GRACE_MS))
+  ])
+
 /** Contexte partagé par tous les onglets : données + actions (toutes les actions
  *  repassent par les fonctions SQL sécurisées, jamais par une écriture directe). */
 export function usePos() {
@@ -450,7 +465,7 @@ export default function PosProvider({ staff, children }) {
           // (ajout sur CD-0150, 24/11 au soir). Au-delà de 4 s on laisse
           // tomber l'attente — le chargement continue en arrière-plan et
           // l'actualisation auto (toutes les 2 s) remet l'écran à jour.
-          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+          await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
         } catch {
           // Écriture réussie mais rechargement raté (réseau coupé) : on ne
           // transforme pas un succès en échec — l'actualisation auto
@@ -509,13 +524,22 @@ export default function PosProvider({ staff, children }) {
     if (!sb) return false
     if (!payload?.needsPhoto) {
       try {
-        const { error: err } = (await fn()) || {}
+        // 2,5 s max d'attente (fluidité 20/12) : réseau mort en silence =
+        // on met en file tout de suite, l'appel direct continue derrière
+        // (les mutations sont rejouables sans doublon, comme après une
+        // réponse perdue).
+        const direct = fn()
+        direct?.catch?.(() => {})
+        const raced = await raceGrace(Promise.resolve(direct))
+        if (!raced.settled) throw new Error('Délai dépassé')
+        if (raced.error) throw raced.error
+        const { error: err } = raced.value || {}
         if (err) {
           toast(friendlyError(err.message), 'error')
           return false
         }
         try {
-          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+          await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
         } catch {
           // Écriture réussie mais rechargement raté : l'actualisation
           // auto remettra l'écran à jour (comme act).
@@ -641,7 +665,7 @@ export default function PosProvider({ staff, children }) {
       const res = await sendOfflineOp({ client_ref: clientRef, kind: 'order', payload, tries: 0 })
       if (res.ok) {
         try {
-          await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+          await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
         } catch {}
         toast('Commande enregistrée')
         return { ok: true, queued: false, orderId: res.orderId || null }
@@ -674,15 +698,34 @@ export default function PosProvider({ staff, children }) {
       toast('Hors-ligne : commande gardée, elle partira seule dès que le réseau revient.')
       return { ok: false, queued: true }
     }
-    // Envoi immédiat (10 s max) — avec p_ticket_printed = on imprimera
-    // en local si l'envoi réussit (ticket déjà sorti = pas de doublon).
-    const res = await sendOfflineOp({ ...entry, printedLocally: willPrint })
+    // Envoi immédiat, 2,5 s d'attente max à l'écran (fluidité 20/12) —
+    // avec p_ticket_printed = on imprimera en local si l'envoi réussit
+    // (ticket déjà sorti = pas de doublon). Sans réponse dans le délai :
+    // commande gardée en file, ticket local, écran libéré ; l'envoi
+    // continue en arrière-plan et retire l'entrée s'il aboutit.
+    const sendPromise = sendOfflineOp({ ...entry, printedLocally: willPrint })
+    const raced = await raceGrace(sendPromise)
+    if (!raced.settled) {
+      sendPromise
+        .then(async r => {
+          if (r?.ok || r?.status === 400) {
+            await removeGeneric(clientRef).catch(() => {})
+            await refreshPending().catch(() => {})
+            if (r?.ok) loadOrders()
+          }
+        })
+        .catch(() => {})
+      if (willPrint) await printLocal()
+      toast('Réseau lent ou coupé : commande gardée, elle partira seule dès que le réseau revient.')
+      return { ok: false, queued: true }
+    }
+    const res = raced.value || { ok: false, status: 500 }
     if (res.ok) {
       if (willPrint) await printLocal()
       await removeGeneric(clientRef)
       await refreshPending()
       try {
-        await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+        await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
       } catch {
         // Écriture réussie mais rechargement raté : l'actualisation auto
         // (toutes les 2 s) remettra l'écran à jour.
@@ -707,7 +750,7 @@ export default function PosProvider({ staff, children }) {
     if (willPrint) await printLocal()
     toast('Réseau lent ou coupé : commande gardée, elle partira seule dès que le réseau revient.')
     return { ok: false, queued: true }
-  }, [sb, staff, serveuses, load, refreshPending, sendOfflineOp])
+  }, [sb, staff, serveuses, load, loadOrders, refreshPending, sendOfflineOp])
 
   const api = useMemo(
     () => ({
@@ -879,7 +922,7 @@ export default function PosProvider({ staff, children }) {
           const res = await sendOfflineOp({ client_ref: clientRef, kind: 'payment', payload, tries: 0 })
           if (res.ok) {
             try {
-              await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+              await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
             } catch {}
             toast('Paiement enregistré')
             openCashDrawer()
@@ -896,13 +939,31 @@ export default function PosProvider({ staff, children }) {
           toast('Hors-ligne : paiement gardé, il partira seul dès que le réseau revient.')
           return true
         }
-        // Envoi immédiat (10 s max) — comme avant, par RPC directe.
-        const res = await sendOfflineOp({ ...entry })
+        // Envoi immédiat, 2,5 s d'attente max à l'écran (fluidité 20/12) :
+        // sans réponse, paiement gardé en file (overlay + tiroir local),
+        // écran libéré, envoi poursuivi en arrière-plan.
+        const sendPromise = sendOfflineOp({ ...entry })
+        const raced = await raceGrace(sendPromise)
+        if (!raced.settled) {
+          sendPromise
+            .then(async r => {
+              if (r?.ok || r?.status === 400) {
+                await removeGeneric(clientRef).catch(() => {})
+                await refreshPending().catch(() => {})
+                if (r?.ok) loadOrders()
+              }
+            })
+            .catch(() => {})
+          openCashDrawer()
+          toast('Hors-ligne : paiement gardé, il partira seul dès que le réseau revient.')
+          return true
+        }
+        const res = raced.value || { ok: false, status: 500 }
         if (res.ok) {
           await removeGeneric(clientRef)
           await refreshPending()
           try {
-            await Promise.race([load(), new Promise(r => setTimeout(r, 4000))])
+            await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
           } catch {
             // Écriture réussie mais rechargement raté : l'actualisation
             // auto (toutes les 2 s) remettra l'écran à jour.
