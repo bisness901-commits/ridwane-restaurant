@@ -758,3 +758,37 @@ body{overflow-x:clip}
   .rw-pos .rw-loc,.rw-pos .rw-hello>span{display:none}
   .rw-pos .rw-rubrique .rw-rub-label{font-size:.92rem}
 }
+
+/* ===== ESSAI liquid glass vert doux (Eod, 20/12) — RÉVERSIBLE =====
+   Un seul bloc, un seul commit : si Eod dit non, revert ce commit et
+   retour aux couleurs actuelles. Fond blanc crème, panneaux verre
+   translucide flouté, barre gauche blanche, vert doux clair (pas fort,
+   comme le fond pâle du total), doré léger. */
+.rw-pos,.rw-client{background:radial-gradient(900px 520px at 12% -8%,rgba(168,216,190,.55),transparent 60%),radial-gradient(820px 520px at 96% 0%,rgba(240,210,122,.38),transparent 58%),radial-gradient(760px 620px at 55% 112%,rgba(190,228,205,.45),transparent 62%),linear-gradient(160deg,#fffdf6,#f6f3e6 55%,#eef5ec);color:#1d3a2a;min-height:100dvh}
+.rw-pos .card,.rw-client .card,.rw-cart{background:rgba(255,255,255,.58)!important;border:1px solid rgba(255,255,255,.75)!important;box-shadow:0 14px 34px rgba(74,110,86,.14),inset 0 1px 0 rgba(255,255,255,.9)!important;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);color:#1d3a2a}
+.rw-side{background:rgba(255,255,255,.66)!important;border-right:1px solid rgba(255,255,255,.8)!important;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:10px 0 30px rgba(74,110,86,.10)}
+.rw-top{background:rgba(255,255,255,.55)!important;border-bottom:1px solid rgba(255,255,255,.75)!important;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+.rw-nav button{color:#2c5c43}
+.rw-nav button:hover{background:rgba(190,228,205,.5)}
+.rw-nav button.on{background:linear-gradient(135deg,rgba(168,216,190,.9),rgba(126,192,160,.9));color:#123524;box-shadow:0 10px 22px rgba(126,192,160,.35),inset 0 1px 0 rgba(255,255,255,.8)}
+.rw-nav button.on::after{background:#d9b43f}
+.rw-user{background:rgba(190,228,205,.55)!important;color:#123524!important;border:1px solid rgba(255,255,255,.8)}
+.rw-user small{color:#a97e12}
+.rw-pos .btn,.rw-client .btn{background:rgba(255,255,255,.65);border-color:rgba(190,214,196,.9);color:#2c5c43;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.rw-pos .btn:hover,.rw-client .btn:hover{background:rgba(220,240,226,.8)}
+.rw-pos .btn.on,.rw-pos .btn.gold,.rw-client .btn.on,.rw-client .btn.gold{background:linear-gradient(135deg,#a8d8be,#7ec0a0);border-color:rgba(255,255,255,.8);color:#123524;box-shadow:0 10px 22px rgba(126,192,160,.32),inset 0 1px 0 rgba(255,255,255,.85)}
+.rw-pos .btn.grn{background:linear-gradient(135deg,#a8d8be,#7ec0a0);color:#123524}
+.rw-confirm{background:linear-gradient(135deg,#a8d8be,#7ec0a0)!important;color:#123524!important;box-shadow:0 12px 26px rgba(126,192,160,.4),inset 0 1px 0 rgba(255,255,255,.9)!important}
+.rw-pos .inp,.rw-client .inp{background:rgba(255,255,255,.7);border-color:rgba(190,214,196,.9);color:#1d3a2a}
+.rw-search,.rw-topbtn{background:rgba(255,255,255,.65)!important;border-color:rgba(255,255,255,.85)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.rw-badge{background:#7ec0a0!important;color:#123524!important}
+.rw-rubrique{background:rgba(255,255,255,.55)!important;border:1px solid rgba(255,255,255,.8)!important;box-shadow:0 14px 30px rgba(74,110,86,.15),inset 0 1px 0 rgba(255,255,255,.9)!important;backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%)}
+.rw-rubrique .rw-rub-label{color:#1d4a34}
+.rw-qty{background:rgba(220,240,226,.75)}
+.rw-qty button.plus{background:#7ec0a0;color:#123524}
+.rw-bottomnav{background:rgba(255,255,255,.72)!important;border:1px solid rgba(255,255,255,.85)!important;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:0 16px 36px rgba(74,110,86,.2)!important}
+.rw-cartbtn-ic{background:linear-gradient(135deg,#a8d8be,#7ec0a0)!important;color:#123524!important;box-shadow:0 10px 22px rgba(126,192,160,.4),0 0 0 4px rgba(255,255,255,.75)!important}
+.rw-more-sheet{background:rgba(255,255,255,.85)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.rw-more-grid button.on{background:linear-gradient(135deg,#a8d8be,#7ec0a0);color:#123524}
+.rw-premium{background:rgba(190,228,205,.75);color:#123524;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.rw-premium span{color:#a97e12}
