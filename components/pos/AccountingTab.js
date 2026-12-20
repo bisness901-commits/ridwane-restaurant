@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { addFixedCharge, deleteFixedCharge, listFixedCharges, listLosses, safeQuery } from '@/lib/api/pilier78'
 import { listIngredients, listRecipes, listRecipeOptions } from '@/lib/api/pilier78'
+import { Bars, Curve, Donut, HBars, Legend, SegTabs } from './Charts'
 
 const KPI = ({ label, value, sub, tone = '' }) => (
   <div className="card p-4">
@@ -66,12 +67,12 @@ export default function AccountingTab() {
   }, [menu, recipes, options, ingById])
 
   const stats = useMemo(() => {
-    const since = Date.now() - period * 864e5
+    const since = period === 1 ? new Date().setHours(0,0,0,0) : Date.now() - period * 864e5
     const pays = orders.flatMap(o => o.pays).filter(p => p.t >= since)
     const rev = pays.reduce((a, p) => a + p.amt, 0)
     const expVar = expenses.filter(e => e.t >= since).reduce((a, e) => a + e.p, 0)
     const fixedMonthly = charges.reduce((a, c) => a + (c.frequency === 'mensuel' ? Number(c.amount) : c.frequency === 'annuel' ? Number(c.amount) / 12 : Number(c.amount) * 30), 0)
-    const fixedPeriod = fixedMonthly * (period / 30)
+    const fixedPeriod = fixedMonthly * ((period === 1 ? 1 : period) / 30)
     const totalExp = expVar + fixedPeriod
     const net = rev - totalExp
     // Food cost des ventes de la période (lignes vendues × coût fiche).
@@ -88,7 +89,17 @@ export default function AccountingTab() {
       const ing = ingById[l.ingredient_id]
       return a + Number(l.qty) * unitCost(ing)
     }, 0)
-    return { rev, expVar, fixedMonthly, fixedPeriod, totalExp, net, foodCost, soldQty, marginRate, dailyFixed, breakEvenDaily, lossCost }
+    const nDays = period === 1 ? 7 : period
+    const series = [...Array(nDays)].map((_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (nDays - 1 - i))
+      const key = d.toDateString()
+      return { label: d.toLocaleDateString('fr-FR', nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }),
+        a: orders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
+        b: expenses.filter(e => new Date(e.t).toDateString() === key).reduce((x, e) => x + e.p, 0) }
+    })
+    let cum = 0
+    const curve = series.map(d => ({ label: d.label, value: (cum += d.a - d.b) }))
+    return { rev, expVar, fixedMonthly, fixedPeriod, totalExp, net, foodCost, soldQty, marginRate, dailyFixed, breakEvenDaily, lossCost, series, curve }
   }, [orders, expenses, charges, losses, period, dishCost, ingById])
 
   const margins = useMemo(() => menu.map(m => {
@@ -141,24 +152,75 @@ export default function AccountingTab() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="rw-dash">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="serif flex-1 text-xl font-bold">Comptabilité</h2>
-        {[7, 30].map(p => (
-          <button key={p} className={'btn sm ' + (period === p ? 'on' : '')} onClick={() => setPeriod(p)}>
-            {p} jours
-          </button>
-        ))}
+        <SegTabs value={period} onChange={setPeriod} options={[
+          { value: 1, label: "Aujourd'hui" }, { value: 7, label: '7 jours' }, { value: 30, label: '30 jours' }
+        ]} />
         <button className="btn sm" onClick={exportCsv}>Export CSV</button>
         <button className="btn sm" onClick={exportXlsx} title="Nécessite SheetJS (non installé)">Export .xlsx</button>
         <button className="btn sm" onClick={() => window.print()}>Imprimer / PDF</button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KPI label={`Recettes (${period} j)`} value={M(stats.rev)} tone="gt" />
-        <KPI label={`Dépenses (${period} j)`} value={M(stats.totalExp)} sub={`variables ${M(stats.expVar)} · fixes ${M(Math.round(stats.fixedPeriod))}`} tone="text-red-300" />
-        <KPI label="Bénéfice net réel" value={M(stats.net)} tone={stats.net >= 0 ? 'text-emerald-400' : 'text-red-300'} sub={`food cost ${M(Math.round(stats.foodCost))} · pertes ${M(Math.round(stats.lossCost))}`} />
-        <KPI label="Seuil de rentabilité / jour" value={stats.breakEvenDaily ? M(Math.round(stats.breakEvenDaily)) : '—'} sub={`charges fixes ${M(Math.round(stats.dailyFixed))}/j · marge ${Math.round(stats.marginRate * 100)} %`} />
+      <div className="rw-hero">
+        <div className="rw-hero-main">
+          <small>Bénéfice net réel · {period === 1 ? "aujourd'hui" : period + ' jours'}</small>
+          <div className="rw-hero-total">{M(Math.round(stats.net))}</div>
+          <div className="rw-hero-sub">Recettes {M(stats.rev)} · dépenses {M(Math.round(stats.totalExp))} · marge {Math.round(stats.marginRate * 100)} %</div>
+          <div className="rw-hero-sub">Seuil de rentabilité : <b>{stats.breakEvenDaily ? M(Math.round(stats.breakEvenDaily)) + ' / jour' : '—'}</b></div>
+        </div>
+        <Donut data={[
+          { label: 'Dépenses variables', value: Math.round(stats.expVar) },
+          { label: 'Charges fixes', value: Math.round(stats.fixedPeriod) },
+          { label: 'Bénéfice net', value: Math.max(0, Math.round(stats.net)) }
+        ]} center={M(stats.rev)} sub="recettes" />
+      </div>
+
+      <div className="rw-kpis">
+        {[
+          ['Recettes', M(stats.rev), period === 1 ? "aujourd'hui" : period + ' jours'],
+          ['Dépenses', M(Math.round(stats.totalExp)), 'variables ' + M(stats.expVar) + ' · fixes ' + M(Math.round(stats.fixedPeriod))],
+          ['Bénéfice net réel', M(Math.round(stats.net)), 'food cost ' + M(Math.round(stats.foodCost))],
+          ['Seuil / jour', stats.breakEvenDaily ? M(Math.round(stats.breakEvenDaily)) : '—', 'fixes ' + M(Math.round(stats.dailyFixed)) + '/j'],
+          ['Taux de marge', Math.round(stats.marginRate * 100) + ' %', 'après food cost'],
+          ['Food cost', M(Math.round(stats.foodCost)), stats.soldQty + ' article(s) vendu(s)'],
+          ['Pertes', M(Math.round(stats.lossCost)), 'stock perdu'],
+          ['Charges fixes / mois', M(Math.round(stats.fixedMonthly)), charges.length + ' charge(s)']
+        ].map(([l, v, sub]) => (
+          <div key={l} className="card rw-kpi"><small>{l}</small><b>{v}</b><span className="rw-kpi-sub">{sub}</span></div>
+        ))}
+      </div>
+
+      <div className="rw-grid2">
+        <div className="card rw-panel">
+          <h3>Où part l&apos;argent</h3>
+          <div className="rw-donut-wrap">
+            <Donut data={[
+              { label: 'Dépenses variables', value: Math.round(stats.expVar) },
+              { label: 'Charges fixes', value: Math.round(stats.fixedPeriod) },
+              { label: 'Bénéfice net', value: Math.max(0, Math.round(stats.net)) }
+            ]} center={M(stats.rev)} sub="recettes" />
+            <Legend fmt={M} data={[
+              { label: 'Dépenses variables', value: Math.round(stats.expVar) },
+              { label: 'Charges fixes', value: Math.round(stats.fixedPeriod) },
+              { label: 'Bénéfice net', value: Math.max(0, Math.round(stats.net)) }
+            ]} />
+          </div>
+        </div>
+        <div className="card rw-panel">
+          <h3>Marge par plat</h3>
+          <HBars fmt={v => M(Math.round(v))} data={[...margins].sort((a, b) => b.margin - a.margin).slice(0, 8).map(m => ({ label: m.name, sub: Math.round(m.rate * 100) + ' %', value: m.margin }))} />
+        </div>
+        <div className="card rw-panel">
+          <h3>Recettes &amp; dépenses par jour</h3>
+          <Bars data={stats.series} fmt={M} />
+          <div className="rw-legend-keys"><span>■ Recettes</span><span>■ Dépenses</span></div>
+        </div>
+        <div className="card rw-panel">
+          <h3>Bénéfice cumulé</h3>
+          <Curve data={stats.curve} fmt={M} />
+        </div>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">

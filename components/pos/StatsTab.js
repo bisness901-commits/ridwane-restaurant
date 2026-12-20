@@ -7,6 +7,7 @@ import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { snapshotAge } from '@/lib/offline/cache'
+import { Bars, Curve, Donut, HBars, Legend, SegTabs } from './Charts'
 
 const KPI = ({ label, value, sub, tone = '' }) => (
   <div className="card p-4">
@@ -17,7 +18,7 @@ const KPI = ({ label, value, sub, tone = '' }) => (
 )
 
 export default function StatsTab() {
-  const { orders, expenses, addExpense, deleteExpense, tables, staff, refresh, offlineSince } = usePos()
+  const { orders, expenses, addExpense, deleteExpense, tables, staff, refresh, offlineSince, menu, categories } = usePos()
   const [label, setLabel] = useState('')
   const [amount, setAmount] = useState('')
   // Récap tickets (Eod, 28/11) : tableau — une ligne par jour, deux boutons
@@ -92,6 +93,7 @@ export default function StatsTab() {
     const from30 = now.getTime() - 30 * 24 * 60 * 60 * 1000
     const inPeriod = t => {
       if (repPeriod === '30d') return t >= from30
+      if (repPeriod === '7d') return t >= now.getTime() - 7 * 24 * 60 * 60 * 1000
       const d = new Date(t)
       const dk = d.toISOString().slice(0, 10)
       if (repPeriod === 'day' && dayUTC) return dk === dayUTC
@@ -130,13 +132,16 @@ export default function StatsTab() {
       ? new Date(dayUTC + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
       : ''
     const label =
-      repPeriod === '30d' ? '30 derniers jours'
+      repPeriod === '7d' ? '7 derniers jours'
+      : repPeriod === '30d' ? '30 derniers jours'
       : repPeriod === 'day' && dayUTC ? 'du ' + dayLabel
       : repPeriod === 'matin' ? (dayUTC ? 'du matin du ' + dayLabel + ' (7h–16h)' : 'du matin (7h–16h)')
       : repPeriod === 'soir' ? (dayUTC ? 'du soir du ' + dayLabel + ' (16h–2h)' : 'du soir (16h–2h)')
       : 'du jour'
     const title =
-      repPeriod === '30d'
+      repPeriod === '7d'
+        ? 'Rapport des 7 derniers jours par moyen de paiement'
+        : repPeriod === '30d'
         ? 'Rapport des 30 derniers jours par moyen de paiement'
         : repPeriod === 'day' && dayUTC
           ? 'Rapport du ' + dayLabel + ' par moyen de paiement'
@@ -147,13 +152,33 @@ export default function StatsTab() {
               : 'Rapport du jour par moyen de paiement'
     // Libellé court pour les cartes du haut.
     const shortLabel =
-      repPeriod === '30d' ? '(30 j)'
+      repPeriod === '7d' ? '(7 j)'
+      : repPeriod === '30d' ? '(30 j)'
       : repPeriod === 'matin' ? 'du matin (7h–16h)'
       : repPeriod === 'soir' ? 'du soir (16h–2h)'
       : repPeriod === 'day' && dayUTC ? 'du ' + dayLabel
       : 'du jour'
-    return { label, title, shortLabel, rev, exp, cashGross, cashNet: cashGross - exp, mobile: rev - cashGross, benefit: rev - exp, byMethod, orderCount, openCount }
-  }, [orders, expenses, repPeriod, repDay])
+    const nDays = repPeriod === '30d' ? 30 : repPeriod === '7d' ? 7 : 7
+    const series = [...Array(nDays)].map((_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (nDays - 1 - i))
+      const key = d.toDateString()
+      return { label: d.toLocaleDateString('fr-FR', nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }),
+        a: orders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
+        b: expenses.filter(e => new Date(e.t).toDateString() === key).reduce((x, e) => x + e.p, 0) }
+    })
+    let cum = 0
+    const curve = series.map(d => ({ label: d.label, value: (cum += d.a - d.b) }))
+    const catOf = {}; (menu || []).forEach(m => { catOf[m.id] = m.cat })
+    const catLabel = {}; (categories || []).forEach(c => { catLabel[c.slug] = c.label })
+    const catAgg = {}
+    periodOrders.forEach(o => (o.items || []).forEach(i => {
+      const k = catLabel[catOf[i.menu_item_id]] || 'Autres'
+      catAgg[k] = (catAgg[k] || 0) + i.qty * i.price
+    }))
+    const byCategory = Object.entries(catAgg).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
+    const avgBasket = orderCount ? Math.round(periodOrders.reduce((a, o) => a + (o.items || []).reduce((x, i) => x + i.qty * i.price, 0), 0) / orderCount) : 0
+    return { label, title, shortLabel, rev, exp, cashGross, cashNet: cashGross - exp, mobile: rev - cashGross, benefit: rev - exp, byMethod, orderCount, openCount, series, curve, byCategory, avgBasket }
+  }, [orders, expenses, repPeriod, repDay, menu, categories])
 
   const saveExpense = async () => {
     if (!label.trim() || !(Number(amount) > 0)) return toast('Produit et prix requis', 'error')
@@ -300,66 +325,68 @@ export default function StatsTab() {
           Hors-ligne — chiffres calculés sur les données de {snapshotAge(offlineSince).hhmm}, paiements en attente inclus
         </div>
       )}
-      {/* Période (Eod, 29/11) : pilote les cartes du haut ET le rapport. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={'btn sm ' + (repPeriod === 'today' ? 'on' : '')} onClick={() => setRepPeriod('today')}>
-          Aujourd&apos;hui
-        </button>
-        <button type="button" className={'btn sm ' + (repPeriod === 'matin' ? 'on' : '')} onClick={() => setRepPeriod('matin')}>
-          Matin 7h–16h
-        </button>
-        <button type="button" className={'btn sm ' + (repPeriod === 'soir' ? 'on' : '')} onClick={() => setRepPeriod('soir')}>
-          Soir 16h–2h
-        </button>
-        <button type="button" className={'btn sm ' + (repPeriod === '30d' ? 'on' : '')} onClick={() => setRepPeriod('30d')}>
-          30 derniers jours
-        </button>
-        <input
-          type="date"
-          className="inp"
-          style={{ maxWidth: 170 }}
-          value={repDay}
-          onChange={e => {
-            setRepDay(e.target.value)
-            if (e.target.value) setRepPeriod('day')
-          }}
-          aria-label="Choisir un jour"
-        />
-      </div>
+      <div className="rw-dash">
+      <SegTabs value={repPeriod} onChange={setRepPeriod} options={[
+        { value: 'today', label: "Aujourd'hui" }, { value: '7d', label: '7 jours' }, { value: '30d', label: '30 jours' },
+        { value: 'matin', label: 'Matin 7h–16h' }, { value: 'soir', label: 'Soir 16h–2h' }
+      ]} />
+      <input type="date" className="inp" style={{ maxWidth: 190 }} value={repDay}
+        onChange={e => { setRepDay(e.target.value); if (e.target.value) setRepPeriod('day') }} aria-label="Choisir un jour" />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KPI label={'Recette ' + rep.shortLabel} value={M(rep.rev)} sub={rep.orderCount + ' commande(s)'} tone="gt" />
-        <KPI label={'Commandes ' + rep.shortLabel} value={rep.orderCount} sub={rep.openCount + ' en cours'} />
-        <KPI label="Espèces (tiroir)" value={M(rep.cashNet)} sub="Liquide net (après dépenses)" />
-        <KPI label="Mobile (Bankily, Masrvi…)" value={M(rep.mobile)} sub="Virements" />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <KPI label="Dépenses" value={M(rep.exp)} tone="text-red-300" />
-        <KPI label="Bénéfice" value={M(rep.benefit)} />
-        <KPI label="Reste à encaisser" value={M(stats.due)} tone="text-amber-300" />
-      </div>
-
-      {/* Rapport par moyen de paiement (Pilier 7) — période au choix :
-          aujourd'hui, 30 derniers jours, ou un jour précis. */}
-      <div className="card p-4">
-        <h3 className="serif mb-1 font-bold">{rep.title}</h3>
-        <p className="mut mb-3 text-xs">
-          Recettes {rep.label} {M(rep.rev)} · dépenses {rep.label} {M(rep.exp)} · net {rep.label}{' '}
-          <b className="gt">{M(rep.rev - rep.exp)}</b>
-        </p>
-        <div className="grid gap-2 sm:grid-cols-5">
-          {rep.byMethod.map(m => {
-            const pct = rep.rev ? Math.round((m.total / rep.rev) * 100) : 0
-            return (
-              <div key={m.label} className="card p-3 text-center" style={{ background: 'rgba(255,255,255,.03)' }}>
-                <div className="mut text-xs">{m.label}</div>
-                <div className="gt text-lg font-bold">{M(m.total)}</div>
-                <div className="mut text-xs">{pct} % {rep.label}</div>
-              </div>
-            )
-          })}
+      <div className="rw-hero">
+        <div className="rw-hero-main">
+          <small>Recette {rep.label}</small>
+          <div className="rw-hero-total">{M(rep.rev)}</div>
+          <div className="rw-hero-sub">{rep.orderCount} commande(s) · {rep.openCount} en cours · panier moyen {M(rep.avgBasket)}</div>
+          <div className="rw-hero-sub">Bénéfice {rep.label} : <b>{M(rep.benefit)}</b></div>
         </div>
+        <Donut data={rep.byMethod.map(m => ({ label: m.label, value: m.total }))} center={M(rep.rev)} sub="encaissé" />
+      </div>
+
+      <div className="rw-kpis">
+        {[
+          ['Commandes ' + rep.shortLabel, rep.orderCount, rep.openCount + ' en cours'],
+          ['Espèces (tiroir)', M(rep.cashNet), 'liquide net après dépenses'],
+          ['Mobile (Bankily, Masrvi…)', M(rep.mobile), 'virements'],
+          ['Reste à encaisser', M(stats.due), 'commandes non payées'],
+          ['Dépenses', M(rep.exp), rep.label],
+          ['Bénéfice', M(rep.benefit), 'recette − dépenses'],
+          ['Panier moyen', M(rep.avgBasket), 'par commande'],
+          ['Commandes fermées', stats.closedCount, 'depuis le début']
+        ].map(([l, v, sub]) => (
+          <div key={l} className="card rw-kpi"><small>{l}</small><b>{v}</b><span className="rw-kpi-sub">{sub}</span></div>
+        ))}
+      </div>
+
+      <div className="rw-grid2">
+        <div className="card rw-panel">
+          <h3>{rep.title}</h3>
+          <div className="rw-donut-wrap">
+            <Donut data={rep.byMethod.map(m => ({ label: m.label, value: m.total }))} center={M(rep.rev)} sub={rep.label} />
+            <Legend data={rep.byMethod.map(m => ({ label: m.label, value: m.total }))} fmt={M} />
+          </div>
+        </div>
+        <div className="card rw-panel">
+          <h3>Répartition par rubrique {rep.label}</h3>
+          <div className="rw-donut-wrap">
+            <Donut data={rep.byCategory} center={rep.byCategory.length ? M(rep.byCategory.reduce((a, c) => a + c.value, 0)) : '—'} sub="ventes" />
+            <Legend data={rep.byCategory} fmt={M} />
+          </div>
+        </div>
+        <div className="card rw-panel">
+          <h3>Recettes &amp; dépenses par jour</h3>
+          <Bars data={rep.series} fmt={M} />
+          <div className="rw-legend-keys"><span>■ Recettes</span><span>■ Dépenses</span></div>
+        </div>
+        <div className="card rw-panel">
+          <h3>Bénéfice cumulé</h3>
+          <Curve data={rep.curve} fmt={M} />
+        </div>
+        <div className="card rw-panel wide">
+          <h3>Top des ventes</h3>
+          <HBars data={stats.top.map(([name, a]) => ({ label: name, sub: a.q + ' vendu' + (a.q > 1 ? 's' : ''), value: a.r }))} fmt={M} />
+        </div>
+      </div>
       </div>
 
       {/* Récap tickets (Eod, 28/11) : une ligne par jour, un bouton
@@ -418,80 +445,6 @@ export default function StatsTab() {
             })}
           </tbody>
         </table>
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-3">
-        <div className="card p-3 lg:col-span-2">
-          <h3 className="serif mb-3 text-sm font-bold">Revenus &amp; dépenses (7 jours)</h3>
-          <div className="flex h-40 items-end justify-between gap-2">
-            {stats.byDay.map(d => (
-              <div key={d.label} className="flex flex-1 flex-col items-center gap-1">
-                <div className="flex h-32 w-full items-end justify-center gap-1">
-                  <div
-                    className="w-1/2 rounded-t"
-                    style={{
-                      height: d.rev ? (d.rev / stats.maxDay) * 100 + '%' : 0,
-                      background: 'var(--gold)'
-                    }}
-                    title={'Revenus ' + M(d.rev)}
-                  />
-                  <div
-                    className="w-1/2 rounded-t"
-                    style={{
-                      height: d.exp ? (d.exp / stats.maxDay) * 100 + '%' : 0,
-                      background: '#d9556a'
-                    }}
-                    title={'Dépenses ' + M(d.exp)}
-                  />
-                </div>
-                <span className="mut text-[.65rem]">{d.label}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mut mt-2 flex gap-4 text-xs">
-            <span><b style={{ color: 'var(--gold)' }}>■</b> Revenus</span>
-            <span><b style={{ color: '#d9556a' }}>■</b> Dépenses</span>
-          </div>
-        </div>
-
-        <div className="card p-3">
-          <h3 className="serif mb-3 text-sm font-bold">Paiements par moyen</h3>
-          <div className="space-y-2">
-            {stats.byMethod.map(m => {
-              const pct = stats.rev ? Math.round((m.total / stats.rev) * 100) : 0
-              return (
-                <div key={m.label}>
-                  <div className="flex justify-between text-xs">
-                    <span>{m.label}</span>
-                    <span className="mut">
-                      {M(m.total)} · {pct}%
-                    </span>
-                  </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,.08)' }}>
-                    <div className="h-full rounded-full" style={{ width: pct + '%', background: 'var(--gold)' }} />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-
-      <div className="card p-4">
-        <h3 className="serif gt mb-3 font-bold">Top des ventes</h3>
-        <div className="space-y-2">
-          {stats.top.map(([name, a], i) => (
-            <div key={name} className="row">
-              <span className="rank">#{i + 1}</span>
-              <span className="flex-1 text-sm font-semibold">{name}</span>
-              <div className="text-right">
-                <div className="gt text-sm font-bold">{a.q} vendu{a.q > 1 ? 's' : ''}</div>
-                <div className="mut text-xs">{M(a.r)}</div>
-              </div>
-            </div>
-          ))}
-          {!stats.top.length && <p className="mut text-sm">Pas encore de ventes.</p>}
-        </div>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
