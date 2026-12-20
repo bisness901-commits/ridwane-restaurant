@@ -13,6 +13,7 @@ import { newClientRef } from '@/lib/offline/outbox'
 import { buildLocalTicket, resolveTicketStaff } from '@/lib/offline/pos-send'
 import { registerOpHandler, sendOfflineOp as dispatchSend } from '@/lib/offline/dispatch'
 import { applyPaymentOverlays } from '@/lib/offline/overlay'
+import { mergePendingOrders, isLocalOrderId } from '@/lib/offline/pending-orders'
 import { MUTATION_KINDS, registerMutationHandlers } from '@/lib/offline/mutation-send'
 import { applyMutationOverlay } from '@/lib/offline/overlay-mutations'
 import { isAutoPrintOn, printLocalTicket } from './PrintStation'
@@ -767,8 +768,15 @@ export default function PosProvider({ staff, children }) {
       // mutations (Phase 3). Les deux overlays ne lisent QUE la file :
       // une fois l'entrée envoyée elle disparaît de la file et la base
       // reprend la main — pas de double comptage.
+      // Commandes en file hors-ligne fusionnées comme de vraies
+      // commandes (Eod, 20/12) : visibles et payables dans Commandes
+      // et Liste paiement même sans réseau ; dès la synchro, l'entrée
+      // quitte la file et la commande serveur prend sa place (jamais
+      // de doublon).
       ...applyMutationOverlay(
-        orders.map(o => applyPaymentOverlays(o, pendingPayments)),
+        mergePendingOrders(orders, pendingOrders, { staffName: staff?.full_name, serveuses }).map(o =>
+          applyPaymentOverlays(o, pendingPayments)
+        ),
         expenses,
         menu,
         pendingMutations
@@ -896,16 +904,24 @@ export default function PosProvider({ staff, children }) {
        *  les fenêtres se ferment ; false = refusé par la validation
        *  (la fenêtre reste ouverte pour corriger). */
       payItems: async (orderId, items, payments) => {
-        const order = orders.find(o => o.id === orderId)
+        // Commande encore en file hors-ligne (id local-…) : on la
+        // retrouve dans la fusion affichée. Le paiement part en file
+        // avec le client_ref de la commande ; à la synchro, la file
+        // envoie la commande d'abord (ordre d'arrivée), puis le
+        // paiement retrouve les vraies lignes serveur (pay-send).
+        const order =
+          orders.find(o => o.id === orderId) ||
+          mergePendingOrders(orders, pendingOrders, { staffName: staff?.full_name, serveuses }).find(o => o.id === orderId)
         const clientRef = newClientRef()
         const payload = {
           orderId,
+          orderClientRef: isLocalOrderId(orderId) ? order?.clientRef || orderId.slice(6) : null,
           tableCode: order?.tableCode || '',
           tableLabel: order?.table || order?.tableCode || '',
           byName: staff?.full_name || '',
           items: items.map(i => {
             const line = order?.items?.find(x => x.id === i.id)
-            return { id: i.id, qty: i.qty, takeaway: !!i.takeaway, name: line?.name || 'Article', price: line ? effUnitPrice(line) : 0 }
+            return { id: i.id, menu_item_id: line?.menu_item_id || null, note: line?.note || '', qty: i.qty, takeaway: !!i.takeaway, name: line?.name || 'Article', price: line ? effUnitPrice(line) : 0 }
           }),
           payments: payments.map(p => ({
             method: OP_CODE[p.method] || p.method,

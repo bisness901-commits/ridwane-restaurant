@@ -48,8 +48,11 @@ export default function KdsTab() {
                     {i.note && <i className="mut text-sm lg:text-base"> — {i.note}</i>}
                   </div>
                 ))}
+                {o.pendingLocal ? <div className="mt-2 text-sm font-bold" style={{ color: '#ffb347' }}>● Hors-ligne — en attente d’envoi</div> : null}
                 <button
                   className="btn gold mt-2 w-full text-sm lg:mt-3 lg:py-3 lg:text-lg"
+                  disabled={!!o.pendingCode}
+                  title={o.pendingCode ? 'Disponible après la synchro' : undefined}
                   onClick={() => setStatus(o.id, o.st === 'Attente' ? 'Prêt' : 'Servi')}
                 >
                   Marquer {o.st === 'Attente' ? 'prêt' : 'servi'}

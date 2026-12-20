@@ -10,59 +10,8 @@ import { usePos } from './PosProvider'
 import PayDialog from './PayDialog'
 import FormulaChoiceDialog from './FormulaChoiceDialog'
 import { reprintOrder } from './PrintStation'
-import { localTicketCode } from '@/lib/offline/pos-send'
 
 const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
-
-/** Commandes gardées en file hors-ligne (Eod, 04/12) : elles partent
- *  seules dès que le réseau revient, sans jamais se doubler. Affichées
- *  en haut de l'onglet Commandes, avec leur code temporaire (celui du
- *  ticket local) et un bouton pour les renvoyer maintenant. */
-function PendingOrdersSection({ pendingOrders, retryPending }) {
-  const [busy, setBusy] = useState(false)
-  return (
-    <section className="card mb-3 space-y-2 p-3" style={{ borderColor: '#ffb347' }}>
-      <div className="flex items-center justify-between gap-2">
-        <b className="text-base">● En attente d’envoi ({pendingOrders.length})</b>
-        <button
-          type="button"
-          className="btn sm gold"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            try {
-              await retryPending()
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          Renvoyer maintenant
-        </button>
-      </div>
-      <p className="mut text-xs">Commandes gardées sans réseau : elles partent seules dès que le réseau revient, sans jamais se doubler.</p>
-      {/* Liste défilante : avec beaucoup de commandes en file (longue
-          coupure), la section ne pousse pas tout l'onglet vers le bas. */}
-      <div className="max-h-64 space-y-2 overflow-y-auto">
-      {pendingOrders.map(e => {
-        const p = e.payload || {}
-        const items = p.items || []
-        const total = items.reduce((a, i) => a + effUnitPrice(i) * Number(i.qty || 0), 0)
-        return (
-          <div key={e.client_ref} className="bd flex justify-between gap-2 border-t pt-2 text-sm">
-            <span>
-              <b>{p.tableLabel || p.tableCode}</b> · {localTicketCode(e.client_ref)} · {hm(e.created_at)}
-              <span className="mut"> — {items.map(i => `${i.qty}× ${i.name}${i.note ? ' (' + i.note + ')' : ''}`).join(', ')}</span>
-              {e.printedLocally ? <span className="mut"> · ticket imprimé</span> : null}
-            </span>
-            <b className="whitespace-nowrap">{M(total)}</b>
-          </div>
-        )
-      })}
-      </div>
-    </section>
-  )
-}
 
 /** Paiements gardés en file hors-ligne (Eod, 05/12, phase 1) : ils
  *  partent seuls dès que le réseau revient, sans jamais se doubler
@@ -329,7 +278,12 @@ export default function OrdersTab() {
     <>
       {/* Commandes en file hors-ligne (Eod, 04/12) : visibles tant
           qu'elles ne sont pas parties. */}
-      {pendingOrders.length > 0 && <PendingOrdersSection pendingOrders={pendingOrders} retryPending={retryPending} />}
+      {pendingOrders.length > 0 && (
+        <section className="card mb-3 flex items-center justify-between gap-2 p-3" style={{ borderColor: '#ffb347' }}>
+          <span className="text-sm"><b>● Hors-ligne : {pendingOrders.length} commande{pendingOrders.length > 1 ? 's' : ''} en attente d’envoi</b> — déjà dans la liste ci-dessous, payables sans réseau, elles partiront seules au retour du réseau.</span>
+          <button type="button" className="btn sm gold shrink-0" onClick={() => retryPending()}>Renvoyer maintenant</button>
+        </section>
+      )}
       {/* Paiements en file hors-ligne (Eod, 05/12, phase 1) : visibles
           tant qu'ils ne sont pas partis, conflits compris. */}
       {pendingPayments.length > 0 && <PendingPaymentsSection pendingPayments={pendingPayments} retryPending={retryPending} abandonPending={abandonPending} />}
@@ -366,10 +320,11 @@ export default function OrdersTab() {
               <div className="flex items-baseline justify-between">
                 <b className="serif text-base">{o.table}</b>
                 <span className="mut text-xs">
-                  {hmDay(o.t)} · {ticketNo(o)}
+                  {hmDay(o.t)} · {o.pendingCode || ticketNo(o)}
                 </span>
               </div>
               {o.by ? <div className="mut text-xs">Pris par {o.by}</div> : null}
+              {o.pendingLocal ? <div className="text-xs font-bold" style={{ color: '#ffb347' }}>● Hors-ligne — en attente d’envoi</div> : null}
               {o.note ? <div className="text-xs italic">« {o.note} »</div> : null}
               <OrderLines items={o.items} />
               <div className="bd flex justify-between border-t pt-1 font-bold">
@@ -381,10 +336,10 @@ export default function OrdersTab() {
                 <span>{r > 0 ? 'Reste ' + M(r) : 'Soldé'}</span>
               </div>
               <div className="grid grid-cols-4 gap-2 pt-2">
-                <button className="btn col-span-2" onClick={() => setStatus(o.id, nextLabel)}>
+                <button className="btn col-span-2" disabled={!!o.pendingCode} title={o.pendingCode ? 'Disponible après la synchro' : undefined} onClick={() => setStatus(o.id, nextLabel)}>
                   {o.st} ›
                 </button>
-                <button className="btn" onClick={() => reprintOrder(o.id)} aria-label={'Réimprimer le bon ' + o.table} title="Réimprimer le bon">
+                <button className="btn" disabled={!!o.pendingCode} onClick={() => reprintOrder(o.id)} aria-label={'Réimprimer le bon ' + o.table} title="Réimprimer le bon">
                   <Icon name="printer" size={14} />
                 </button>
                 {canPay && (
@@ -399,6 +354,7 @@ export default function OrdersTab() {
                 {canPay && (
                   <button
                     className="btn"
+                    disabled={!!o.pendingCode}
                     onClick={() => setEditOrder(o)}
                     aria-label={'Modifier ' + o.table}
                     title="Changer de table / imprimer"
@@ -412,7 +368,7 @@ export default function OrdersTab() {
                   <Icon name="plus" size={14} /> Ajouter des produits
                 </button>
               )}
-              {(isAdmin || staff?.role === 'gerant') && (
+              {(isAdmin || staff?.role === 'gerant') && !o.pendingCode && (
                 <button
                   className="btn red w-full"
                   onClick={() => {
@@ -509,7 +465,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
               method = pays.length && pays.every(p => p.op !== 'Espèces') ? 'bankily' : 'especes'
             }
           }
-          lines.push({ orderId: o.id, orderNo: o.no, itemId: i.id, unit: u, name: i.name, table: o.table, by: o.by || 'Équipe', price: i.price, qty: i.qty, paid, method, day: new Date(o.t).toDateString() === todayStr ? null : dt(o.t), takeaway: paid && !!(i.takeawayFlags && i.takeawayFlags[u]), takeawayNote: isTakeawayNote(i.note) })
+          lines.push({ orderId: o.id, orderNo: o.no, pendingCode: o.pendingCode || null, pendingLocal: !!o.pendingLocal, itemId: i.id, unit: u, name: i.name, table: o.table, by: o.by || 'Équipe', price: i.price, qty: i.qty, paid, method, day: new Date(o.t).toDateString() === todayStr ? null : dt(o.t), takeaway: paid && !!(i.takeawayFlags && i.takeawayFlags[u]), takeawayNote: isTakeawayNote(i.note) })
         }
       }
     }
@@ -563,7 +519,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
               commande. « Tout effacer » (tout supprimer d'un coup) reste
               retiré : Eod ne veut pas un seul bouton pour tout supprimer.
             */}
-            {(isAdmin || staff?.role === 'gerant') && (
+            {(isAdmin || staff?.role === 'gerant') && !String(l.itemId).startsWith('local-') && (
               <button
                 className="btn red sm shrink-0"
                 aria-label={'Annuler 1 ' + l.name + ' ' + l.table}
@@ -610,18 +566,19 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                   const olines = byOrder[oid]
                   const oTotal = olines.reduce((a, l) => a + l.price, 0)
                   const oNo = olines[0].orderNo
+                  const oCode = olines[0].pendingCode || ('CD-' + (oNo != null ? String(oNo).padStart(4, '0') : '????'))
                   const oTable = olines[0].table
                   return (
                     <div key={oid} className="bd rounded border p-2">
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-bold">
-                          CD-{oNo != null ? String(oNo).padStart(4, '0') : '????'} · {oTable} · {M(oTotal)}
+                          {oCode} · {oTable} · {M(oTotal)}{olines[0].pendingLocal ? ' · hors-ligne' : ''}
                         </span>
-                        {(isAdmin || staff?.role === 'gerant') && (
+                        {(isAdmin || staff?.role === 'gerant') && !olines[0].pendingCode && (
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {
-                              if (confirm('Annuler la commande CD-' + (oNo != null ? String(oNo).padStart(4, '0') : '') + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
+                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
                             }}
                           >
                             Annuler
@@ -639,18 +596,19 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                   const olines = byOrder[oid]
                   const oTotal = olines.reduce((a, l) => a + l.price, 0)
                   const oNo = olines[0].orderNo
+                  const oCode = olines[0].pendingCode || ('CD-' + (oNo != null ? String(oNo).padStart(4, '0') : '????'))
                   const oTable = olines[0].table
                   return (
                     <div key={oid} className="bd rounded border p-2">
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-bold">
-                          CD-{oNo != null ? String(oNo).padStart(4, '0') : '????'} · {oTable} · {M(oTotal)}
+                          {oCode} · {oTable} · {M(oTotal)}{olines[0].pendingLocal ? ' · hors-ligne' : ''}
                         </span>
-                        {(isAdmin || staff?.role === 'gerant') && (
+                        {(isAdmin || staff?.role === 'gerant') && !olines[0].pendingCode && (
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {
-                              if (confirm('Annuler la commande CD-' + (oNo != null ? String(oNo).padStart(4, '0') : '') + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
+                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
                             }}
                           >
                             Annuler
