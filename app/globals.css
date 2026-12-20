@@ -1051,3 +1051,20 @@ html{font-size:17px}
   .rw-client .rw-rubrique img{height:clamp(140px,24dvh,240px)}
   .rw-client .rw-rubrique .rw-rub-label{padding:.85rem 1.1rem;font-size:1.15rem}
 }
+
+/* Cartes produits téléphone client (Eod, 20/12) : photo, nom, prix,
+   Ajouter en pilule pleine largeur, Note & Options discret. */
+@media(max-width:767px){
+  .rw-client .rw-dish-grid{gap:.8rem!important}
+  .rw-client .rw-dish{border-radius:1.25rem!important;overflow:hidden}
+  .rw-client .rw-dish-photo{height:7.5rem!important}
+  .rw-client .rw-dish-photo img{width:100%;height:100%;object-fit:cover}
+  .rw-client .rw-dish-body{padding:.75rem!important;gap:.35rem!important}
+  .rw-client .rw-dish-body h3{font-size:1rem!important;line-height:1.25!important}
+  .rw-client .rw-dish-body p{font-size:.78rem!important}
+  .rw-client .rw-dish-actions{flex-direction:column!important;align-items:stretch!important;gap:.55rem!important;border-top:0!important;padding-top:.45rem!important}
+  .rw-client .rw-dish-note{align-self:flex-start;font-size:.72rem!important;font-weight:600!important;text-decoration:none!important;opacity:.75;padding:.15rem 0}
+  .rw-client .rw-dish-add{width:100%!important;min-height:2.9rem;border-radius:999px!important;font-size:.95rem!important;font-weight:800!important;justify-content:center}
+  .rw-client .rw-dish-qty{width:100%;justify-content:space-between!important}
+  .rw-client .rw-dish-qty .btn.qty{width:2.9rem;height:2.9rem;border-radius:999px!important;font-size:1.15rem}
+}

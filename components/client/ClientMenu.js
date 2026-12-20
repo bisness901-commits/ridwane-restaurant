@@ -412,13 +412,13 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                   </button>
                   <h3 className="serif text-lg font-bold">{navCats.find(c => c.id === cat)?.label || cat}</h3>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
+                <div className="rw-dish-grid grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                 {dishes.map((m, i) => {
                   const qty = dishQty(m)
                   return (
-                  <article key={m.id} className="card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
+                  <article key={m.id} className="rw-dish card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
                     <div
-                      className="relative flex h-32 items-center justify-center text-4xl sm:h-44"
+                      className="rw-dish-photo relative flex h-32 items-center justify-center text-4xl sm:h-44"
                       style={{ background: 'rgba(20,5,9,.4)', ...(CLIENT_ORDERING ? { cursor: 'pointer' } : null) }}
                       // Comme sur le POS : taper la photo ajoute +1 (2e tap = 2).
                       onClick={CLIENT_ORDERING ? () => addToCart(m) : undefined}
@@ -451,13 +451,13 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                         {M(m.price)}
                       </span>
                     </div>
-                    <div className="flex flex-1 flex-col gap-1 p-3">
+                    <div className="rw-dish-body flex flex-1 flex-col gap-1 p-3">
                       <h3 className="serif text-[.95rem] font-bold leading-tight sm:text-base">{m.name}</h3>
                       {m.description && <p className="mut line-clamp-2 text-xs leading-snug">{m.description}</p>}
                       {CLIENT_ORDERING && (
-                        <div className="bd mt-auto flex items-center justify-between gap-2 border-t pt-3">
+                        <div className="rw-dish-actions bd mt-auto flex items-center justify-between gap-2 border-t pt-3">
                           <button
-                            className="mut text-xs font-bold underline"
+                            className="rw-dish-note mut text-xs font-bold underline"
                             onClick={() => {
                               setNoteDish(m)
                               setNoteText('')
@@ -466,13 +466,13 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                             Note &amp; Options
                           </button>
                           {qty > 0 ? (
-                            <span className="flex items-center gap-1">
+                            <span className="rw-dish-qty flex items-center gap-1">
                               <button className="btn qty" onClick={() => changeDishQty(m, -1)} aria-label={'Retirer ' + m.name}>−</button>
                               <span className="gt text-sm font-bold" style={{ minWidth: '1.4rem', textAlign: 'center' }}>{qty}</span>
                               <button className="btn qty" onClick={() => changeDishQty(m, 1)} aria-label={'Ajouter ' + m.name}>+</button>
                             </span>
                           ) : (
-                            <button className="btn gold" onClick={() => addToCart(m)}>
+                            <button className="rw-dish-add btn gold" onClick={() => addToCart(m)}>
                               + Ajouter
                             </button>
                           )}
@@ -611,13 +611,6 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           </button>
           <button type="button" className={`rw-cartbtn ${cartOpen ? 'on' : ''}`} aria-label="Panier — ma commande" onClick={() => setCartOpen(v => !v)}>
             <span className="rw-cartbtn-ic">🛒{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
-          </button>
-          <button type="button" onClick={() => setCartOpen(true)}>
-            <Icon name="box" size={21} /><span>Commande</span>
-            {order && <span className="rw-badge">1</span>}
-          </button>
-          <button type="button" onClick={() => setCartOpen(true)}>
-            <Icon name="fork" size={21} /><span>{cartCount > 0 ? M(grandTotal) : 'Valider'}</span>
           </button>
         </nav>
       )}
