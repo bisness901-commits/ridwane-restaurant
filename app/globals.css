@@ -792,3 +792,14 @@ body{overflow-x:clip}
 .rw-more-grid button.on{background:linear-gradient(135deg,#a8d8be,#7ec0a0);color:#123524}
 .rw-premium{background:rgba(190,228,205,.75);color:#123524;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .rw-premium span{color:#a97e12}
+
+/* ===== Ajustement blanc pur (Eod, 20/12) — réversible =====
+   Blanc pur dominant, vert doux seulement en accents sur le blanc,
+   liquid glass blanc transparent. */
+.rw-pos,.rw-client{background:radial-gradient(900px 520px at 12% -8%,rgba(190,228,205,.28),transparent 60%),radial-gradient(820px 520px at 96% 0%,rgba(240,210,122,.18),transparent 58%),linear-gradient(160deg,#ffffff,#fdfefe 55%,#f7fbf8)}
+.rw-pos .card,.rw-client .card,.rw-cart{background:rgba(255,255,255,.78)!important;border-color:rgba(220,235,225,.9)!important;box-shadow:0 14px 34px rgba(74,110,86,.08),inset 0 1px 0 #fff!important}
+.rw-side{background:rgba(255,255,255,.85)!important;border-right-color:rgba(220,235,225,.9)!important;box-shadow:10px 0 30px rgba(74,110,86,.06)}
+.rw-top{background:rgba(255,255,255,.8)!important;border-bottom-color:rgba(220,235,225,.9)!important}
+.rw-rubrique{background:rgba(255,255,255,.8)!important;border-color:rgba(220,235,225,.9)!important;box-shadow:0 14px 30px rgba(74,110,86,.08),inset 0 1px 0 #fff!important}
+.rw-bottomnav{background:rgba(255,255,255,.88)!important;border-color:rgba(220,235,225,.95)!important;box-shadow:0 16px 36px rgba(74,110,86,.12)!important}
+.rw-search,.rw-topbtn{background:rgba(255,255,255,.9)!important;border-color:rgba(220,235,225,.95)!important}
