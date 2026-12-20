@@ -11,9 +11,14 @@
  *
  * Sans clé (ni body ni env) -> 400 { error: 'missing_gemini_key' } avec un
  * message clair. Le reste de l'app ne dépend pas de cette route.
+ *
+ * Authentification : session Supabase + staff ADMIN actif (même niveau
+ * que l'onglet Menu & Produits qui héberge le scan), rôle lu en base —
+ * jamais dans le corps. Sans session : 401, rôle insuffisant : 403.
  */
 import { json, sameOrigin } from '@/lib/security/http'
 import { rateLimit, rateLimitHeaders } from '@/lib/security/rate-limit'
+import { guardApiRoles } from '@/lib/security/rbac'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -96,6 +101,11 @@ export async function POST(req) {
   if (!sameOrigin(req)) {
     return json({ error: 'cross_origin', message: 'Origine non autorisée' }, 403)
   }
+
+  // Authentification admin (cookies same-origin : l'usage connecté,
+  // depuis Menu & Produits, ne change pas).
+  const { res: denied } = await guardApiRoles(['admin'])
+  if (denied) return denied
 
   // Débit : 10 scans/minute par IP (l'IA coûte cher, on ne laisse pas mitrailler).
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'inconnu'

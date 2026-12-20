@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import GlassNav from '@/components/GlassNav'
-import { CATEGORIES, M, OP_LABEL, ST_NEXT, TAKEAWAY_CHOICE_IDS, TAKEAWAY_ENABLED, TAKEAWAY_PRICE, can, dt, effUnitPrice, formulaForDish, hm, hmDay, isTakeawayNote, ticketNo, tot, paid, rest } from '@/lib/config'
+import { CATEGORIES, M, OP_LABEL, ST_NEXT, TAKEAWAY_CHOICE_IDS, TAKEAWAY_ENABLED, TAKEAWAY_PRICE, can, currentPeriod, dt, effUnitPrice, formulaForDish, hm, hmDay, isRecapOrder, isTakeawayNote, nouakchottDayKey, periodOf, serviceDayKey, ticketNo, tot, paid, rest } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
@@ -13,8 +13,9 @@ import { reprintOrder } from './PrintStation'
 
 const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
 
-const currentPeriod = () => { const h = new Date().getUTCHours(); return h >= 16 || h < 2 ? 'soir' : 'matin' }
-/** Période Matin/Soir qui bascule seule à 16 h / 2 h si l'écran reste ouvert (20/12). */
+/** Période Matin/Soir qui bascule seule à 7 h / 16 h si l'écran reste
+ *  ouvert (20/12) : à 3 h on est encore dans le soir de la veille
+ *  (trou 2h-7h classé soir de la veille, lib/config.js). */
 function useAutoPeriod() {
   const [period, setPeriod] = useState(currentPeriod)
   useEffect(() => {
@@ -275,11 +276,14 @@ export default function OrdersTab() {
   // CLÔTURÉES, elles, ne se voient que le jour de leur ouverture (règle
   // d'Eod 24/11) — les anciennes restent dans Historique → « Tout (30 j) ».
   const openAll = orders.filter(o => !o.closed && o.status !== 'annule')
-  // Soir = ouvert à 16h ou plus, ou avant 2h du matin (Eod, 30/11).
-  const openMatin = openAll.filter(o => { const h = new Date(o.t).getUTCHours(); return h >= 2 && h < 16 })
-  const openSoir = openAll.filter(o => { const h = new Date(o.t).getUTCHours(); return h >= 16 || h < 2 })
+  // Matin 7h-16h / Soir 16h-2h, trou 2h-7h = soir de la veille
+  // (periodOf, lib/config.js — même règle partout).
+  const openMatin = openAll.filter(o => periodOf(o.t) === 'matin')
+  const openSoir = openAll.filter(o => periodOf(o.t) === 'soir')
   const open = period === 'matin' ? openMatin : openSoir
-  const payLinesCount = open.reduce(
+  // Récap restée ouverte (impression ratée) : visible ici pour la
+  // réimprimer/annuler, mais NON payable et hors compteur Liste paiement.
+  const payLinesCount = open.filter(o => !isRecapOrder(o)).reduce(
     (n, o) => n + (o.items || []).reduce((a, i) => a + Math.max(0, i.qty - (i.paidQty || 0)), 0),
     0
   )
@@ -325,6 +329,7 @@ export default function OrdersTab() {
       ) : (
       <div className="pos-cards-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {open.length ? open.map(o => {
+          const recap = isRecapOrder(o)
           const r = rest(o)
           const nextLabel = ST_NEXT[Math.min(ST_NEXT.indexOf(o.st) + 1, 2)]
           return (
@@ -338,6 +343,7 @@ export default function OrdersTab() {
               {o.by ? <div className="mut text-xs">Pris par {o.by}</div> : null}
               {o.pendingLocal ? <div className="text-xs font-bold" style={{ color: '#ffb347' }}>● Hors-ligne — en attente d’envoi</div> : null}
               {o.note ? <div className="text-xs italic">« {o.note} »</div> : null}
+              {recap ? <div className="text-xs font-bold" style={{ color: '#ffb347' }}>Ticket récap — non payable, à réimprimer ou annuler</div> : null}
               <OrderLines items={o.items} />
               <div className="bd flex justify-between border-t pt-1 font-bold">
                 <span>Total</span>
@@ -356,9 +362,9 @@ export default function OrdersTab() {
                 </button>
                 {canPay && (
                   <button
-                    className={'btn ' + (r > 0 ? 'gold' : 'opacity-50')}
+                    className={'btn ' + (r > 0 && !recap ? 'gold' : 'opacity-50')}
                     onClick={() => setPayOrder(o)}
-                    disabled={r <= 0}
+                    disabled={r <= 0 || recap}
                   >
                     Payer
                   </button>
@@ -375,7 +381,7 @@ export default function OrdersTab() {
                   </button>
                 )}
               </div>
-              {canPay && (
+              {canPay && !recap && (
                 <button className="btn gold mt-2 w-full" onClick={() => setAddOrder(o)}>
                   <Icon name="plus" size={14} /> Ajouter des produits
                 </button>
@@ -384,10 +390,10 @@ export default function OrdersTab() {
                 <button
                   className="btn red w-full"
                   onClick={() => {
-                    if (confirm('Supprimer définitivement la commande ' + (o.pendingCode || ticketNo(o)) + ' ?')) removeOrder(o.id)
+                    if (confirm('Annuler la commande ' + (o.pendingCode || ticketNo(o)) + ' ? Elle passera en statut Annulé (pas de suppression définitive, même si elle est déjà payée).')) removeOrder(o.id)
                   }}
                 >
-                  <Icon name="trash" size={13} /> Supprimer
+                  <Icon name="trash" size={13} /> Annuler
                 </button>
               )}
             </article>
@@ -435,27 +441,28 @@ export function PayList({ period: periodProp, onPeriodChange }) {
   const period = periodProp || periodSelf
   const setPeriod = onPeriodChange || setPeriodSelf
   const canPay = can(staff?.role, 'o') // serveur, gérant, admin
-  const todayStr = new Date().toDateString()
+  const todayStr = nouakchottDayKey(Date.now())
   // Équipes matin / soir (Eod, 26/11) : quand une période est donnée, on
-  // ne montre que ses commandes (matin : ouvertes de 2h à 16h UTC, soir :
-  // 16h-2h du matin UTC — Eod 30/11 : classé sur l'ouverture, jamais mélangé).
-  const inPeriod = o => {
-    if (!period) return true
-    const h = new Date(o.t).getUTCHours()
-    return period === 'matin' ? h >= 2 && h < 16 : h >= 16 || h < 2
-  }
+  // ne montre que ses commandes (matin 7h-16h, soir 16h-2h, trou 2h-7h =
+  // soir de la veille — periodOf, classé sur l'ouverture, jamais mélangé).
+  const inPeriod = o => !period || periodOf(o.t) === period
   // Commandes OUVERTES (27/11) : une commande ouverte reste visible tant
   // qu'elle n'est pas payée, même si elle a été ouverte un jour précédent
   // (CD-0257, Table 1, ouverte le 26/11 — sinon ses articles sont
   // Plus anciennes d'abord : l'ordre des commandes, comme sur les notes.
-  const open = orders.filter(o => !o.closed && o.status !== 'annule' && inPeriod(o)).sort((a, b) => a.t - b.t)
-  // Commandes payées aujourd'hui : ouvertes ET clôturées aujourd'hui.
-  // Règle d'Eod (24/11) : une commande d'hier, même payée aujourd'hui,
-  // n'apparaît plus le lendemain — elle ne se voit que dans Historique
+  // Récap restée ouverte : invisible ici et non payable (ce n'est pas une
+  // vente) — elle se réimprime/annule depuis Commandes ou Statistiques.
+  const open = orders.filter(o => !o.closed && o.status !== 'annule' && !isRecapOrder(o) && inPeriod(o)).sort((a, b) => a.t - b.t)
+  // Commandes payées du service en cours : clôturées, ouvertes pendant le
+  // jour de service courant (après minuit, le soir de la veille reste le
+  // service en cours jusqu'à 7h) et dans la période affichée.
+  // Règle d'Eod (24/11) : une commande d'un service précédent, même payée
+  // aujourd'hui, n'apparaît plus — elle ne se voit que dans Historique
   // → « Tout (30 j) ».
-  const paidToday = orders.filter(o => o.closed && o.status !== 'annule' && new Date(o.t).toDateString() === todayStr && inPeriod(o)).sort((a, b) => a.t - b.t)
-  const openMatinCount = orders.filter(o => !o.closed && o.status !== 'annule' && (() => { const h = new Date(o.t).getUTCHours(); return h >= 2 && h < 16 })()).length
-  const openSoirCount = orders.filter(o => !o.closed && o.status !== 'annule' && (() => { const h = new Date(o.t).getUTCHours(); return h >= 16 || h < 2 })()).length
+  const serviceToday = serviceDayKey(Date.now())
+  const paidToday = orders.filter(o => o.closed && o.status !== 'annule' && !isRecapOrder(o) && serviceDayKey(o.t) === serviceToday && inPeriod(o)).sort((a, b) => a.t - b.t)
+  const openMatinCount = orders.filter(o => !o.closed && o.status !== 'annule' && !isRecapOrder(o) && periodOf(o.t) === 'matin').length
+  const openSoirCount = orders.filter(o => !o.closed && o.status !== 'annule' && !isRecapOrder(o) && periodOf(o.t) === 'soir').length
 
   // Lignes par unité, avec le moyen de chaque unité payée (SQL 18 ; pour
   // les unités payées avant : jaune si tous les paiements de la commande
@@ -474,7 +481,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
               method = pays.length && pays.every(p => p.op !== 'Espèces') ? 'bankily' : 'especes'
             }
           }
-          lines.push({ orderId: o.id, orderNo: o.no, pendingCode: o.pendingCode || null, pendingLocal: !!o.pendingLocal, itemId: i.id, unit: u, name: i.name, table: o.table, by: o.by || 'Équipe', price: i.price, qty: i.qty, paid, method, day: new Date(o.t).toDateString() === todayStr ? null : dt(o.t), takeaway: paid && !!(i.takeawayFlags && i.takeawayFlags[u]), takeawayNote: isTakeawayNote(i.note) })
+          lines.push({ orderId: o.id, orderNo: o.no, pendingCode: o.pendingCode || null, pendingLocal: !!o.pendingLocal, itemId: i.id, unit: u, name: i.name, table: o.table, by: o.by || 'Équipe', price: i.price, qty: i.qty, paid, method, day: nouakchottDayKey(o.t) === todayStr ? null : dt(o.t), takeaway: paid && !!(i.takeawayFlags && i.takeawayFlags[u]), takeawayNote: isTakeawayNote(i.note) })
         }
       }
     }
@@ -553,7 +560,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
         const rest = lines.filter(l => !l.paid).reduce((a, l) => a + l.price, 0)
         // On groupe par commande (payée ET ouverte) pour pouvoir
         // ANNULER une commande — bouton « Annuler » par commande
-        // (admin / gérant seulement, comme « Supprimer » dans Commandes).
+        // (admin / gérant seulement, comme « Annuler » dans Commandes).
         // Côté ouvert (Eod, 27/11) : le bouton est dans l'en-tête de la
         // commande, juste au-dessus des boutons « Payer » des articles —
         // sans lui, une commande lancée par erreur restait impossible
@@ -587,7 +594,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {
-                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
+                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ? Elle passera en statut Annulé (pas de suppression définitive, même si elle est déjà payée).')) removeOrder(oid)
                             }}
                           >
                             Annuler
@@ -617,7 +624,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {
-                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ?')) removeOrder(oid)
+                              if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ? Elle passera en statut Annulé (pas de suppression définitive, même si elle est déjà payée).')) removeOrder(oid)
                             }}
                           >
                             Annuler
@@ -781,17 +788,19 @@ function AddItemsDialog({ order, onClose, onAdd }) {
 
   // Quantité totale d'un plat dans l'ajout (toutes lignes confondues).
   const dishQty = d => lines.filter(l => l.id === d.id).reduce((a, l) => a + l.qty, 0)
-  // Plafond stock (unités seulement) : l'ajout + ce que la commande
-  // contient déjà ne peut pas dépasser le stock cuisine du plat.
+  // Plafond stock (unités seulement) : menu_stock_counts donne le stock
+  // cuisine RESTANT, déjà déstocké des commandes lancées (y compris
+  // celle-ci) — on compare donc le seul ajout au restant. Rajouter ce
+  // que la commande contient déjà comptait le stock deux fois et
+  // bloquait l'ajout alors qu'il restait des unités en cuisine.
   const stockCap = d => {
     const s = stockCount[d.id]
     if (!s || (s.unit && s.unit !== 'unité')) return null
     return Math.max(0, Math.floor(Number(s.qty) || 0))
   }
-  const alreadyOrdered = d => (order.items || []).filter(i => i.menu_item_id === d.id).reduce((a, i) => a + i.qty, 0)
   const atCap = d => {
     const cap = stockCap(d)
-    return cap !== null && dishQty(d) + alreadyOrdered(d) >= cap
+    return cap !== null && dishQty(d) >= cap
   }
 
   const change = (d, delta) => {

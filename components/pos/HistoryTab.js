@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
-import { BRAND, M, countedOrders, dt, hm, ticketNo } from '@/lib/config'
+import { BRAND, M, TZ_NOUAKCHOTT, countedOrders, dt, hm, serviceDayKey, ticketNo } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import { OrderLines, Dialog } from './OrdersTab'
@@ -32,13 +32,15 @@ export default function HistoryTab() {
       .catch(() => {})
   }, [])
 
-  const today = new Date().toDateString()
+  // « Aujourd'hui » = jour de service courant (après minuit, le soir de
+  // la veille jusqu'à 7h), heures affichées à Nouakchott (hm/dt).
+  const today = serviceDayKey(Date.now())
   const realOrders = useMemo(() => countedOrders(orders), [orders]) // récap ouvert : pas un ticket de vente
   const list = useMemo(
     () =>
       realOrders
         .filter(o => o.status !== 'annule')
-        .filter(o => !todayOnly || new Date(o.t).toDateString() === today)
+        .filter(o => !todayOnly || serviceDayKey(o.t) === today)
         .filter(o => who === 'Toutes' || byName(o) === who)
         .sort((a, b) => b.t - a.t),
     [realOrders, todayOnly, today, who]
@@ -54,7 +56,7 @@ export default function HistoryTab() {
   const perServeuse = useMemo(() => {
     const base = realOrders
       .filter(o => o.status !== 'annule')
-      .filter(o => !todayOnly || new Date(o.t).toDateString() === today)
+      .filter(o => !todayOnly || serviceDayKey(o.t) === today)
     const m = new Map()
     const entry = name => {
       if (!m.has(name)) m.set(name, { name, tickets: 0, commande: 0, reste: 0, encaisse: 0 })
@@ -64,7 +66,9 @@ export default function HistoryTab() {
       const e = entry(byName(o))
       e.tickets += 1
       e.commande += o.subtotal
-      e.reste += Math.max(0, o.subtotal - (o.paid || 0))
+      // Reste à payer : commandes ouvertes seulement (une fermée impayée
+      // n'est plus payable depuis l'appli).
+      if (!o.closed) e.reste += Math.max(0, o.subtotal - (o.paid || 0))
     }
     for (const o of base) {
       for (const p of o.pays) {
@@ -137,7 +141,7 @@ export default function HistoryTab() {
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold">{ticketNo(o)}</span>
               <span className="mut text-xs">
-                {hm(o.t)} · {new Date(o.t).toLocaleDateString('fr-FR')}
+                {hm(o.t)} · {new Date(o.t).toLocaleDateString('fr-FR', { timeZone: TZ_NOUAKCHOTT })}
               </span>
             </div>
             <div className="mut mt-1 text-xs">
@@ -194,7 +198,7 @@ export default function HistoryTab() {
                 <tr key={o.id} className="bd border-t align-top">
                   <td className="p-2">
                     {hm(o.t)}
-                    <div className="mut">{new Date(o.t).toLocaleDateString('fr-FR')}</div>
+                    <div className="mut">{new Date(o.t).toLocaleDateString('fr-FR', { timeZone: TZ_NOUAKCHOTT })}</div>
                   </td>
                   <td className="font-bold">{ticketNo(o)}</td>
                   <td>{o.table}</td>

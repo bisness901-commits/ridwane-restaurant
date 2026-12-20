@@ -91,12 +91,26 @@ export function printReceipt(order, lines) {
   window.dispatchEvent(new CustomEvent('dugout:print-receipt', { detail: { order, lines: lines || [] } }))
 }
 
-/** Impression auto active sur CET appareil ? (Primax = oui ; les
+/** Impression réservée au Primax / poste admin-gérant : jamais le
+ *  téléphone d'une serveuse (règle Eod). Deux conditions cumulées :
+ *  écran >= 768 px (le Primax fait 800x600 ; un téléphone, non) ET
+ *  session admin ou gérant. Le rôle courant est posé par PrintStation
+ *  (prop de PosApp) dans window.__rwStaffRole pour que
+ *  isAutoPrintOn(), appelé par PosProvider sans prop, applique la
+ *  même règle à l'impression locale hors-ligne. */
+export const canPrintHere = role => {
+  if (typeof window === 'undefined') return false
+  const r = role || window.__rwStaffRole || ''
+  if (r && r !== 'admin' && r !== 'gerant') return false
+  return window.innerWidth >= 768
+}
+
+/** Impression auto active sur CET appareil ? (Primax admin/gérant = oui ;
  *  téléphones des serveuses = non — leurs tickets sortent sur le Primax
  *  après la synchro.) */
 export const isAutoPrintOn = () => {
   try {
-    return localStorage.getItem(KEY) === '1'
+    return localStorage.getItem(KEY) === '1' && canPrintHere()
   } catch {
     return false
   }
@@ -138,11 +152,14 @@ async function fetchOrderForClientTicket(ticket) {
  * prix et total à payer, pour que le client sache combien il doit).
  * Le ticket de caisse, lui, sort sur l'appareil qui encaisse le paiement.
  */
-export default function PrintStation() {
+export default function PrintStation({ role = '' }) {
   const [on, setOn] = useState(false)
+  const [allowed, setAllowed] = useState(false)
   const [current, setCurrent] = useState(null) // { type: 'bon', ticket } | { type: 'client', order, ticket } | { type: 'receipt', order, lines }
   const queue = useRef([])
+  const queuedKeys = useRef(new Set()) // dédoublonnage : un même bon ne s'imprime pas deux fois
   const running = useRef(false)
+  const allowedRef = useRef(false)
 
   useEffect(() => {
     try {
@@ -150,47 +167,108 @@ export default function PrintStation() {
     } catch {}
   }, [])
 
+  // Rôle + taille d'écran : si une serveuse se connecte sur un appareil
+  // où l'impression auto était ON (session admin précédente), rien ne
+  // s'imprime ni ne se réclame sous sa session.
+  useEffect(() => {
+    window.__rwStaffRole = role || ''
+    const check = () => {
+      const ok = canPrintHere(role)
+      allowedRef.current = ok
+      setAllowed(ok)
+    }
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [role])
+
+  /** Ajoute à la file sauf doublon déjà en file / en cours d'impression.
+   *  (Double tap « Bon », événement répété, réclamation + réimpression
+   *  simultanées = un seul ticket papier.) */
+  const enqueuePrint = useCallback((key, item) => {
+    if (key) {
+      if (queuedKeys.current.has(key)) return false
+      queuedKeys.current.add(key)
+    }
+    queue.current.push({ ...item, _key: key || null })
+    return true
+  }, [])
+
   const pump = useCallback(async () => {
     if (running.current) return
     running.current = true
-    while (queue.current.length) {
-      setCurrent(queue.current.shift())
-      await new Promise(r => setTimeout(r, 300)) // laisse React dessiner le ticket
-      // BUG 24/11 au soir : on effaçait le ticket 1,2 s après window.print(),
-      // alors que la fenêtre d'impression était encore ouverte — l'aperçu
-      // Chrome (en direct) devenait vide et le ticket sortait blanc.
-      // On attend désormais la fermeture de la fenêtre (afterprint) avant
-      // d'effacer le ticket et de passer au suivant. Sécurité : si
-      // afterprint ne se déclenche jamais (navigateur sans dialogue), on
-      // avance quand même après 30 s.
-      const printed = new Promise(resolve => {
-        const done = () => {
-          window.removeEventListener('afterprint', done)
-          resolve()
-        }
-        window.addEventListener('afterprint', done)
-        setTimeout(done, 30000)
-      })
-      try {
-        window.print()
-      } catch {}
-      await printed
+    // Bloque les rechargements PWA/version pendant l'impression
+    // (VersionWatcher / PwaRegister lisent ce drapeau).
+    window.__rwPrinting = true
+    try {
+      while (queue.current.length) {
+        const item = queue.current.shift()
+        setCurrent(item)
+        await new Promise(r => setTimeout(r, 300)) // laisse React dessiner le ticket
+        // Logos prêts avant d'imprimer (sinon ticket sans logo, ou aperçu
+        // qui se remplit après coup) : on attend le décodage des images
+        // du ticket, borné à 1,5 s pour ne jamais bloquer la file.
+        try {
+          const imgs = [...document.querySelectorAll('#ticket-print img')]
+          await Promise.race([
+            Promise.all(imgs.map(img => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()))),
+            new Promise(r => setTimeout(r, 1500))
+          ])
+        } catch {}
+        // BUG 24/11 au soir : on effaçait le ticket 1,2 s après window.print(),
+        // alors que la fenêtre d'impression était encore ouverte — l'aperçu
+        // Chrome (en direct) devenait vide et le ticket sortait blanc.
+        // On attend désormais la fermeture de la fenêtre (afterprint) avant
+        // d'effacer le ticket et de passer au suivant. Sécurité : si
+        // afterprint ne se déclenche jamais (navigateur sans dialogue), on
+        // avance quand même après 30 s. Le minuteur est nettoyé : il ne
+        // doit pas réveiller l'impression suivante.
+        const printed = new Promise(resolve => {
+          const timer = setTimeout(done, 30000)
+          function done() {
+            clearTimeout(timer)
+            window.removeEventListener('afterprint', done)
+            resolve()
+          }
+          window.addEventListener('afterprint', done)
+        })
+        try {
+          window.print()
+        } catch {}
+        await printed
+        if (item._key) queuedKeys.current.delete(item._key)
+      }
+    } finally {
+      setCurrent(null)
+      running.current = false
+      window.__rwPrinting = false
     }
-    setCurrent(null)
-    running.current = false
   }, [])
 
   useEffect(() => {
+    // Impression seulement sur le Primax / poste admin-gérant : un tap
+    // « Bon » sur le téléphone d'une serveuse ne doit pas ouvrir le
+    // dialogue d'impression du téléphone (le bon sort sur le Primax).
+    const guard = () => {
+      if (allowedRef.current) return true
+      toast('Impression sur le Primax (admin/gérant) uniquement.', 'error')
+      return false
+    }
     const onBon = async e => {
+      if (!guard()) return
       for (const t of e.detail || []) {
-        queue.current.push({ type: 'bon', ticket: t })
+        const key = t?.id && t.id !== 'test' ? 'bon:' + t.id : null
+        if (!enqueuePrint(key, { type: 'bon', ticket: t })) continue // déjà en file
         const ord = await fetchOrderForClientTicket(t)
-        if (ord) queue.current.push({ type: 'client', order: ord, ticket: t })
+        if (ord) enqueuePrint(key ? 'client:' + t.id : null, { type: 'client', order: ord, ticket: t })
       }
       pump()
     }
     const onReceipt = e => {
-      queue.current.push({ type: 'receipt', order: e.detail.order, lines: e.detail.lines || [] })
+      if (!guard()) return
+      const o = e.detail.order || {}
+      const sig = (e.detail.lines || []).map(l => l.method + ':' + l.amount).join('|')
+      enqueuePrint('receipt:' + (o.id ?? o.no ?? o.order_no ?? '') + ':' + sig, { type: 'receipt', order: o, lines: e.detail.lines || [] })
       pump()
     }
     // Ticket local (commande hors-ligne) : le bon + le ticket client
@@ -198,9 +276,9 @@ export default function PrintStation() {
     // qui échouerait sans réseau.
     const onPrintLocal = e => {
       const { ticket: t, order: o } = e.detail || {}
-      if (!t) return
-      queue.current.push({ type: 'bon', ticket: t })
-      if (o) queue.current.push({ type: 'client', order: o, ticket: t })
+      if (!t || !guard()) return
+      if (!enqueuePrint(t.id ? 'bon:' + t.id : null, { type: 'bon', ticket: t })) return
+      if (o) enqueuePrint(t.id ? 'client:' + t.id : null, { type: 'client', order: o, ticket: t })
       pump()
     }
     window.addEventListener('dugout:print', onBon)
@@ -211,10 +289,10 @@ export default function PrintStation() {
       window.removeEventListener('dugout:print-receipt', onReceipt)
       window.removeEventListener('dugout:print-local', onPrintLocal)
     }
-  }, [pump])
+  }, [pump, enqueuePrint])
 
   useEffect(() => {
-    if (!on) return
+    if (!on || !allowed) return
     const sb = supabaseBrowser()
     let stop = false
     const tick = async () => {
@@ -223,9 +301,9 @@ export default function PrintStation() {
       if (!error && data?.length) {
         const bons = [...data].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
         for (const t of bons) {
-          queue.current.push({ type: 'bon', ticket: t })
+          if (!enqueuePrint(t.id ? 'bon:' + t.id : null, { type: 'bon', ticket: t })) continue
           const ord = await fetchOrderForClientTicket(t)
-          if (ord) queue.current.push({ type: 'client', order: ord, ticket: t })
+          if (ord) enqueuePrint(t.id ? 'client:' + t.id : null, { type: 'client', order: ord, ticket: t })
         }
         pump()
       }
@@ -236,9 +314,10 @@ export default function PrintStation() {
       stop = true
       clearInterval(id)
     }
-  }, [on, pump])
+  }, [on, allowed, pump, enqueuePrint])
 
   const toggle = () => {
+    if (!allowed) return toast('Impression auto réservée au Primax (admin/gérant).', 'error')
     const v = !on
     setOn(v)
     try {
@@ -291,6 +370,7 @@ export default function PrintStation() {
 
   return (
     <>
+      {allowed && (
       <div className="no-print flex flex-wrap items-center justify-end gap-2">
         {/* Précharge le logo d'impression pour que le 1er ticket ne sorte pas sans lui. */}
         <img src="/brand/logo-print.png" alt="" aria-hidden="true" style={{ display: 'none' }} />
@@ -303,6 +383,7 @@ export default function PrintStation() {
           Test
         </button>
       </div>
+      )}
 
       {current && (
         <div id="ticket-print">

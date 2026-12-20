@@ -7,10 +7,11 @@
  * par Gemini et renvoie UNE SEULE action JSON (commande, paiement, statut,
  * stats, navigation…) que le client exécute via PosProvider (lib/lia-ai.js).
  *
- * Entrée : { message, role, context: { menu, categories, tables, openOrders, stock } }
+ * Entrée : { message, context: { menu, categories, tables, openOrders, stock } }
  *   - message : ce que l'utilisateur a écrit (français libre).
- *   - role : admin | gerant | serveur | cuisine (rôle relu côté client ;
- *     Gemini l'applique, et le client re-vérifie avant d'exécuter).
+ *   - le rôle n'est JAMAIS lu dans le corps : session Supabase (cookies)
+ *     + ligne staff relue côté serveur (guardApiRoles). Un rôle envoyé
+ *     par le client est ignoré.
  *   - context : menu (plats dispo), tables, toutes les commandes ouvertes,
  *     stock (vide pour les serveuses, qui ne le voient pas — RLS).
  * Sortie : { ok: true, action: {...} } — action.type = place_order |
@@ -19,12 +20,14 @@
  *   question | answer | forbidden. Ou { error, message } (clé manquante,
  *   Gemini injoignable…). La clé n'est JAMAIS journalisée, ni renvoyée.
  *
- * Garde-fous : sameOrigin + rate limit (comme /api/scan-menu).
+ * Garde-fous : sameOrigin + session staff authentifiée + rate limit.
+ * Sans session : 401 (la clé Gemini serveur n'est pas un proxy public).
  * Sans clé -> 400 missing_gemini_key (le client retombe alors sur le
  * message « Je n'ai pas compris » des règles).
  */
 import { json, sameOrigin } from '@/lib/security/http'
 import { rateLimit, rateLimitHeaders } from '@/lib/security/rate-limit'
+import { guardApiRoles } from '@/lib/security/rbac'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -151,6 +154,12 @@ export async function POST(req) {
     return json({ error: 'cross_origin', message: 'Origine non autorisée' }, 403)
   }
 
+  // Authentification : session Supabase + staff actif, rôle lu en base.
+  // L'usage connecté ne change pas (cookies same-origin envoyés par fetch).
+  const { res: denied, staff } = await guardApiRoles(['admin', 'gerant', 'serveur', 'cuisine'])
+  if (denied) return denied
+  const role = staff.role
+
   // Débit : 20 demandes/minute par IP (le texte coûte peu, mais on ne
   // laisse pas mitrailler l'IA).
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'inconnu'
@@ -174,7 +183,6 @@ export async function POST(req) {
   if (!message || message.length > MAX_MESSAGE) {
     return json({ error: 'validation_error', message: 'Message vide ou trop long' }, 400)
   }
-  const role = ['admin', 'gerant', 'serveur', 'cuisine'].includes(body?.role) ? body.role : 'serveur'
 
   // Clé : body (réglages POS) d'abord, sinon variable serveur. Jamais loguée.
   const geminiKey =

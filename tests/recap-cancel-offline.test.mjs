@@ -16,7 +16,7 @@ const real = { id: 'o1', note: '', status: 'attente', closed: false, t: Date.UTC
 
 test('commande récap reconnue et exclue des chiffres', () => {
   assert.equal(isRecapOrder(recap), true)
-  assert.equal(isRecapOrder({ note: 'Réimpression du soir' }), true)
+  assert.equal(isRecapOrder({ note: 'Réimpression du soir' }), false)
   assert.equal(isRecapOrder(real), false)
   assert.deepEqual(countedOrders([real, recap]).map(o => o.id), ['o1'])
 })

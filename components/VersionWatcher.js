@@ -16,10 +16,13 @@ export default function VersionWatcher() {
   const current = useRef(null)
 
   useEffect(() => {
+    let inFlight = false
     const check = async () => {
-      if (document.visibilityState === 'hidden' || !navigator.onLine) return
+      if (inFlight || document.visibilityState === 'hidden' || !navigator.onLine) return
+      inFlight = true
       try {
-        const res = await fetch('/api/version', { cache: 'no-store' })
+        // Timeout : un réseau qui pend ne doit pas empiler les contrôles.
+        const res = await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(10_000) : undefined })
         if (!res.ok) return
         const { buildId } = await res.json()
         if (!buildId) return
@@ -29,7 +32,7 @@ export default function VersionWatcher() {
         // une vieille page en cache ne se rechargeait jamais (20/12).
         const pageBuild = process.env.NEXT_PUBLIC_BUILD_ID || ''
         if (current.current === null) current.current = pageBuild || buildId
-        const draft = window.__dugoutDraft || (window.__dugoutDrafts && window.__dugoutDrafts.size > 0)
+        const draft = window.__dugoutDraft || window.__rwPrinting || (window.__dugoutDrafts && window.__dugoutDrafts.size > 0)
         if (buildId !== current.current && !draft) {
           try {
             if (sessionStorage.getItem('rw-reloaded-for') === buildId) return
@@ -39,6 +42,8 @@ export default function VersionWatcher() {
         }
       } catch {
         // Hors ligne ou serveur injoignable : on réessaie dans 60 s.
+      } finally {
+        inFlight = false
       }
     }
     check()

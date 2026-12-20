@@ -74,7 +74,9 @@ test('paiement local : autre commande même table/même plat jamais payée', asy
   assert.equal(res.ok, false)
   assert.equal(res.status, 500)
   assert.equal(res.waiting, true, 'en attente de SA commande, pas envoyé ailleurs')
-  assert.equal(log.length, 0, 'aucune RPC de paiement')
+  // Seule la résolution exacte par client_ref peut être tentée
+  // (staff_resolve_offline_order, 20/12 b) — jamais un paiement.
+  assert.equal(log.filter(c => c.fn === 'staff_pay_items').length, 0, 'aucune RPC de paiement')
 })
 
 test('paiement local : résolution par client_ref exact seulement', async () => {

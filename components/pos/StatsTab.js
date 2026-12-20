@@ -2,16 +2,15 @@
 
 import { useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
-import { M, OP_LABEL, PAY_METHODS, TAKEAWAY_PRICE, countedOrders, dt, recapWindow, effUnitPrice, isTakeawayNote, rest } from '@/lib/config'
+import { M, OP_LABEL, PAY_METHODS, TAKEAWAY_PRICE, countedOrders, dt, effUnitPrice, isTakeawayNote, periodWindow, recapWindow, rest, serviceDayKey, serviceDayWindow, shiftDayKey } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { snapshotAge } from '@/lib/offline/cache'
 import { Bars, Curve, Donut, HBars, Legend, SegTabs } from './Charts'
 
-// Jour UTC = jour de Nouakchott (GMT, sans heure d'été), jamais le jour
-// local de l'appareil (Primax décalé) : toutes les fenêtres Stats en UTC.
-const utcDayKey = t => new Date(t).toISOString().slice(0, 10)
+// Toutes les fenêtres Stats sont des fenêtres de service en UTC =
+// Nouakchott (GMT), jamais le jour local de l'appareil (Primax décalé).
 const parseAmount = v => Number(String(v ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
 
 const KPI = ({ label, value, sub, tone = '' }) => (
@@ -55,9 +54,12 @@ export default function StatsTab() {
     // en cash, donc elles sortent du tiroir (Eod, 29/11).
     const cashGross = pays.filter(p => p.op === 'Espèces').reduce((a, p) => a + p.amt, 0)
     const cash = cashGross - totalExp
-    const due = realOrders.filter(o => o.status !== 'annule').reduce((a, o) => a + rest(o), 0)
-    const today = utcDayKey(Date.now())
-    const todayCount = validOrders.filter(o => utcDayKey(o.t) === today).length
+    // Reste à encaisser : commandes encore OUVERTES seulement — une
+    // commande fermée impayée n'est plus payable depuis l'appli, elle ne
+    // doit pas gonfler le reste à encaisser.
+    const due = realOrders.filter(o => o.status !== 'annule' && !o.closed).reduce((a, o) => a + rest(o), 0)
+    const today = serviceDayKey(Date.now())
+    const todayCount = validOrders.filter(o => serviceDayKey(o.t) === today).length
     const closedCount = validOrders.filter(o => o.closed).length
 
     const agg = {}
@@ -70,15 +72,14 @@ export default function StatsTab() {
       .sort((a, b) => b[1].q - a[1].q)
       .slice(0, 5)
 
-    const nowD = new Date()
-    const days = [...Array(7)].map((_, i) =>
-      new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate() - 6 + i)))
-    const byDay = days.map(d => {
-      const key = utcDayKey(d)
+    const svcToday = serviceDayKey(Date.now())
+    const days = [...Array(7)].map((_, i) => shiftDayKey(svcToday, i - 6))
+    const byDay = days.map(key => {
+      const d = new Date(key + 'T12:00:00Z')
       return {
         label: d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', timeZone: 'UTC' }),
-        rev: pays.filter(p => utcDayKey(p.ot) === key).reduce((a, p) => a + p.amt, 0),
-        exp: expenses.filter(e => utcDayKey(e.t) === key).reduce((a, e) => a + e.p, 0)
+        rev: pays.filter(p => serviceDayKey(p.ot) === key).reduce((a, p) => a + p.amt, 0),
+        exp: expenses.filter(e => serviceDayKey(e.t) === key).reduce((a, e) => a + e.p, 0)
       }
     })
     const maxDay = Math.max(1, ...byDay.map(d => Math.max(d.rev, d.exp)))
@@ -99,34 +100,22 @@ export default function StatsTab() {
   // Fenêtres en UTC (Nouakchott = GMT) : insensible au fuseau de l'appareil.
   const rep = useMemo(() => {
     const now = new Date()
-    const todayUTC = now.toISOString().slice(0, 10)
-    const dayUTC = repDay || null // 'AAAA-MM-JJ', déjà en UTC
-    const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    // Jour de service courant : après minuit (et jusqu'à 7h) c'est encore
+    // le service de la veille — « Aujourd'hui », Matin et Soir sans date
+    // choisie visent ce service-là, pas le jour calendaire.
+    const svcToday = serviceDayKey(now.getTime())
+    const dayUTC = repDay || null // 'AAAA-MM-JJ' = jour de service choisi
     const inPeriod = t => {
-      if (repPeriod === '30d') return t >= utcMidnight - 29 * 864e5
-      if (repPeriod === '7d') return t >= utcMidnight - 6 * 864e5
-      const d = new Date(t)
-      const dk = d.toISOString().slice(0, 10)
-      if (repPeriod === 'day' && dayUTC) return dk === dayUTC
+      // Fenêtres de service (lib/config.js) : jour de service 7h->7h,
+      // Matin 7h-16h, Soir 16h-2h + trou 2h-7h classé soir de la veille.
+      if (repPeriod === '30d') return t >= serviceDayWindow(shiftDayKey(svcToday, -29)).start
+      if (repPeriod === '7d') return t >= serviceDayWindow(shiftDayKey(svcToday, -6)).start
       if (repPeriod === 'matin' || repPeriod === 'soir') {
-        // Matin 7h-16h : le jour choisi, sinon aujourd'hui.
-        // Soir 16h-2h du matin (Eod, 30/11) : de 16h du jour choisi à 2h
-        // le lendemain — pas 23h seulement, le service du soir va jusqu'à 2h.
-        const base = dayUTC || todayUTC
-        if (repPeriod === 'matin') {
-          if (dk !== base) return false
-          const h = d.getUTCHours()
-          return h >= 7 && h < 16
-        }
-        const next = new Date(base + 'T12:00:00Z')
-        next.setUTCDate(next.getUTCDate() + 1)
-        const nextKey = next.toISOString().slice(0, 10)
-        const h = d.getUTCHours()
-        if (dk === base) return h >= 16
-        if (dk === nextKey) return h < 2
-        return false
+        const { start, end } = periodWindow(dayUTC || svcToday, repPeriod)
+        return t >= start && t < end
       }
-      return dk === todayUTC
+      const { start, end } = serviceDayWindow(dayUTC || svcToday)
+      return t >= start && t < end
     }
     // Recette classée sur l'heure d'OUVERTURE de la commande (o.t), pas
     // sur l'heure du paiement : une commande du soir payée après minuit
@@ -143,14 +132,14 @@ export default function StatsTab() {
     const orderCount = periodOrders.length
     const openCount = periodOrders.filter(o => !o.closed).length
     const dayLabel = dayUTC
-      ? new Date(dayUTC + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      ? new Date(dayUTC + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
       : ''
     const label =
       repPeriod === '7d' ? '7 derniers jours'
       : repPeriod === '30d' ? '30 derniers jours'
       : repPeriod === 'day' && dayUTC ? 'du ' + dayLabel
       : repPeriod === 'matin' ? (dayUTC ? 'du matin du ' + dayLabel + ' (7h–16h)' : 'du matin (7h–16h)')
-      : repPeriod === 'soir' ? (dayUTC ? 'du soir du ' + dayLabel + ' (16h–2h)' : 'du soir (16h–2h)')
+      : repPeriod === 'soir' ? (dayUTC ? 'du soir du ' + dayLabel + ' (16h–2h, retards 2h–7h inclus)' : 'du soir (16h–2h, retards 2h–7h inclus)')
       : 'du jour'
     const title =
       repPeriod === '7d'
@@ -162,7 +151,7 @@ export default function StatsTab() {
           : repPeriod === 'matin'
             ? 'Rapport du matin' + (dayUTC ? ' du ' + dayLabel : '') + ' (7h–16h) par moyen de paiement'
             : repPeriod === 'soir'
-              ? 'Rapport du soir' + (dayUTC ? ' du ' + dayLabel : '') + ' (16h–2h) par moyen de paiement'
+              ? 'Rapport du soir' + (dayUTC ? ' du ' + dayLabel : '') + ' (16h–2h, retards 2h–7h inclus) par moyen de paiement'
               : 'Rapport du jour par moyen de paiement'
     // Libellé court pour les cartes du haut.
     const shortLabel =
@@ -175,11 +164,11 @@ export default function StatsTab() {
     const nDays = repPeriod === '30d' ? 30 : 7
     const seriesLabel = nDays + ' derniers jours'
     const series = [...Array(nDays)].map((_, i) => {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (nDays - 1 - i)))
-      const key = utcDayKey(d)
+      const key = shiftDayKey(svcToday, i - (nDays - 1))
+      const d = new Date(key + 'T12:00:00Z')
       return { label: d.toLocaleDateString('fr-FR', { ...(nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }), timeZone: 'UTC' }),
-        a: realOrders.filter(o => o.status !== 'annule' && utcDayKey(o.t) === key).flatMap(o => o.pays).reduce((x, p) => x + p.amt, 0),
-        b: expenses.filter(e => utcDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
+        a: realOrders.filter(o => o.status !== 'annule' && serviceDayKey(o.t) === key).flatMap(o => o.pays).reduce((x, p) => x + p.amt, 0),
+        b: expenses.filter(e => serviceDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0
     const curve = series.map(d => ({ label: d.label, value: (cum += d.a - d.b) }))
@@ -214,14 +203,10 @@ export default function StatsTab() {
   // Jours affichés : les 7 derniers jours, du plus ancien à aujourd'hui
   // (comme le croquis d'Eod : 27/11 puis 28/11).
   const recapDays = useMemo(() => {
-    // Jours en UTC = heure de Nouakchott (GMT, sans heure d'été) :
-    // l'heure de l'appareil (Primax décalé) ne doit pas décaler le récap.
-    const now = new Date()
-    const days = []
-    for (let i = 6; i >= 0; i--) {
-      days.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)))
-    }
-    return days
+    // 7 derniers jours de SERVICE (UTC = Nouakchott) : après minuit, la
+    // dernière ligne est le service de la veille, dont le soir continue.
+    const svcToday = serviceDayKey(Date.now())
+    return [...Array(7)].map((_, i) => new Date(shiftDayKey(svcToday, i - 6) + 'T00:00:00Z'))
   }, [])
 
   // Agrégation des commandes d'un jour + période (matin 7h–16h / soir
@@ -231,8 +216,9 @@ export default function StatsTab() {
     const y = day.getUTCFullYear()
     const mo = day.getUTCMonth()
     const dd = day.getUTCDate()
-    // Soir : jusqu'à 6h du matin le lendemain (les commandes de 23h58 → 6h
-    // n'apparaissent que quand on réimprime le ticket du soir).
+    // Soir récap : jusqu'à 6h du matin le lendemain (exception documentée
+    // dans lib/config.js : le classement Soir va jusqu'à 7h, le récap
+    // imprimé s'arrête à 6h).
     const { start, end } = recapWindow(y, mo, dd, period)
     const list = realOrders.filter(o => o.t >= start && o.t < end && o.status !== 'annule')
     const agg = new Map()
@@ -243,8 +229,13 @@ export default function StatsTab() {
         // unités emportées des unités sur place du même plat, sinon elles
         // fusionneraient au prix du menu (50).
         const tw = isTakeawayNote(i.note)
-        const key = i.menu_item_id + '::' + (tw ? 'E' : '')
-        const a = agg.get(key) || { menu_item_id: i.menu_item_id, name: i.name, price: effUnitPrice(i), qty: 0, takeaway: tw }
+        // Prix de la LIGNE vendue, pas prix menu actuel : si le prix du
+        // plat a changé pendant la période, chaque prix garde sa propre
+        // ligne d'agrégation — sinon tout le récap sortait au premier
+        // prix rencontré et le total était faux.
+        const unitPrice = effUnitPrice(i)
+        const key = i.menu_item_id + '::' + (tw ? 'E' : '') + '::' + unitPrice
+        const a = agg.get(key) || { menu_item_id: i.menu_item_id, name: i.name, price: unitPrice, qty: 0, takeaway: tw }
         a.qty += i.qty
         agg.set(key, a)
       }
@@ -278,13 +269,19 @@ export default function StatsTab() {
     // Toutes les lignes, sans troncature : découpées en plusieurs
     // commandes récap de 40 lignes max (99 max par ligne, « suite » si
     // besoin). Les lignes Emporté portent la note « Emporté » (60 MRU).
+    // Même plat vendu à plusieurs prix de ligne : une note « prix … »
+    // par prix, sinon la base fusionnerait les lignes en une seule.
+    const priceBuckets = {}
+    for (const d of dishes) priceBuckets[d.menu_item_id] = (priceBuckets[d.menu_item_id] || 0) + 1
     const lines = []
     for (const d of dishes) {
       let restQ = d.qty
       let first = true
+      const priceNote = priceBuckets[d.menu_item_id] > 1 ? 'prix ligne ' + d.price + ' MRU' : null
       while (restQ > 0) {
         const q = Math.min(restQ, 99)
-        lines.push({ menu_item_id: d.menu_item_id, qty: q, note: d.takeaway ? (first ? 'Emporté' : 'Emporté · suite') : (first ? null : 'suite') })
+        const parts = [d.takeaway ? 'Emporté' : null, priceNote, first ? null : 'suite'].filter(Boolean)
+        lines.push({ menu_item_id: d.menu_item_id, qty: q, note: parts.length ? parts.join(' · ') : null })
         first = false
         restQ -= q
       }
@@ -321,21 +318,22 @@ export default function StatsTab() {
           problems.push('partie ' + (ci + 1) + ' non imprimée (commande récap laissée ouverte sur ' + table + ', parties suivantes non tentées)')
           break
         }
-        const { error: delErr } = await sb.rpc('staff_delete_order', { p_order: orderId })
+        // Annulée (statut annule), jamais supprimée définitivement.
+        const { error: delErr } = await sb.rpc('staff_cancel_order', { p_order: orderId })
         if (delErr) {
-          problems.push('partie ' + (ci + 1) + ' imprimée mais non supprimée : ' + delErr.message + ' (parties suivantes non tentées)')
+          problems.push('partie ' + (ci + 1) + ' imprimée mais non annulée : ' + delErr.message + ' (parties suivantes non tentées)')
           break
         }
         done++
       }
-      // Toast de succès seulement si TOUT est imprimé ET supprimé.
+      // Toast de succès seulement si TOUT est imprimé ET annulé.
       if (done === chunks.length) {
         toast('Ticket ' + periodLabel + ' du ' + dateLabel + ' imprimé (' + M(total) + ')' +
           (chunks.length > 1 ? ' en ' + chunks.length + ' tickets' : '') + '.')
       } else {
         toast('Récap ' + periodLabel + ' du ' + dateLabel + ' incomplet : ' + done + '/' + chunks.length +
           ' partie(s) OK. ' + problems.join(' · ') +
-          ' Vérifie l’Impression auto sur le Primax ; une commande récap restée ouverte peut être réimprimée (bouton Bon) ou annulée.', 'error')
+          ' Vérifie l’Impression auto sur le Primax ; une commande récap restée ouverte est non payable, invisible en Liste paiement, et peut être réimprimée (bouton Bon) ou annulée depuis Commandes.', 'error')
       }
       refresh()
     } catch (e) {
@@ -416,19 +414,18 @@ export default function StatsTab() {
       </div>
       </div>
 
-      {/* Récap tickets (Eod, 28/11) : une ligne par jour, un bouton
-          « Imprimer » par période (Matin 7h–16h, Soir 16h–6h du matin).
-          Le bouton imprime dans UN SEUL ticket la liste des commandes de cette
-          période pour ce jour. Le soir s'imprime aussi tout seul à 23h58
-          (16h–23h58 seulement) ; les commandes de 23h58 → 6h apparaissent
-          quand on réimprime le ticket du soir. */}
+      {/* Récap tickets (Eod, 28/11) : une ligne par jour de service, un
+          bouton « Imprimer » par période (Matin 7h–16h, Soir 16h–6h du
+          matin — le classement Soir va jusqu'à 7h, le récap jusqu'à 6h).
+          Impression MANUELLE uniquement : aucune impression automatique
+          n'existe dans l'appli, ne pas la promettre à l'écran. */}
       <div className="card p-4">
         <h3 className="serif mb-1 font-bold">Récap tickets</h3>
         <p className="mut mb-3 text-xs">
-          Un ticket par période : toutes les commandes du jour, articles regroupés par plat. Le récap du soir
-          s&apos;imprime aussi tout seul chaque jour à 23h58.
+          Un ticket par période : toutes les commandes du jour de service, articles regroupés par plat et par prix de ligne. Impression manuelle (bouton Imprimer) : le récap du soir couvre 16h–6h.
         </p>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-sm">
           <thead>
             <tr className="mut text-left text-xs">
               <th className="pb-2">Date</th>
@@ -472,6 +469,7 @@ export default function StatsTab() {
             })}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">

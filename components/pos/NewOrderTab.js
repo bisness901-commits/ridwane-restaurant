@@ -174,22 +174,19 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   // Plafond stock (Eod, 24/11, photo Coca-Cola) : « si le stock est 1, on
   // peut commander que 1, pas plus ». Ne s'applique que quand le stock est
   // compté en unités (« unité ») — un stock en cartons/sachets ne se
-  // compare pas à des plats un par un. Compte le panier + les commandes
-  // ouvertes de la table choisie (sinon on dépasse en lançant une 2e
-  // commande sur la même table). La rupture (stock 0) est déjà bloquée
-  // plus bas via menu_stock_status (SQL 24).
+  // compare pas à des plats un par un. menu_stock_counts donne le stock
+  // cuisine RESTANT, déjà déstocké des commandes lancées : on compare le
+  // seul panier au restant (rajouter les commandes ouvertes de la table
+  // comptait le stock deux fois et bloquait à tort). La rupture (stock 0)
+  // est déjà bloquée plus bas via menu_stock_status (SQL 24).
   const stockCap = d => {
     const s = stockCount[d.id]
     if (!s || (s.unit && s.unit !== 'unité')) return null
     return Math.max(0, Math.floor(Number(s.qty) || 0))
   }
-  const alreadyOrdered = d =>
-    orders
-      .filter(o => !o.closed && o.status !== 'annule' && o.tableCode === table)
-      .reduce((a, o) => a + o.items.filter(i => i.menu_item_id === d.id).reduce((x, i) => x + i.qty, 0), 0)
   const atCap = d => {
     const cap = stockCap(d)
-    return cap !== null && dishQty(d) + alreadyOrdered(d) >= cap
+    return cap !== null && dishQty(d) >= cap
   }
 
   const change = (d, delta) => {

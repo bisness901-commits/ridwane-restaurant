@@ -53,6 +53,20 @@ export default function PosProvider({ staff, children }) {
   // fois par toast + exposé dans l'api, jamais une disparition silencieuse.
   const [expensesTruncated, setExpensesTruncated] = useState(false)
   const expensesWarned = useRef(false)
+  // Commandes tronquées par la limite de chargement (2000 par requête) :
+  // averti une fois par toast + bandeau (PosApp), jamais en silence —
+  // sinon les chiffres (Stats, reste à encaisser…) sont faux sans le dire.
+  const [ordersTruncated, setOrdersTruncated] = useState(false)
+  const ordersWarned = useRef(false)
+  const noteOrdersTruncated = truncated => {
+    setOrdersTruncated(!!truncated)
+    if (truncated && !ordersWarned.current) {
+      ordersWarned.current = true
+      toast('Commandes : limite de ' + ORDERS_LOAD_LIMIT + ' atteinte, les plus anciennes ne sont pas chargées — les chiffres peuvent être incomplets.', 'error')
+    } else if (!truncated) {
+      ordersWarned.current = false
+    }
+  }
   const [serveuses, setServeuses] = useState([]) // serveuses actives (rôle serveur) : choix d'attribution
   const [tables, setTables] = useState([])   // liste publique (code + libellé)
   // Articles de cuisine sous leur seuil d'alerte (SQL 21) : affichés en
@@ -259,7 +273,9 @@ export default function PosProvider({ staff, children }) {
     ])
     const error = recent.error || open.error
     if (error) return { data: null, error }
-    return { data: mergeLoadedOrders(recent.data, open.data), error: null }
+    const truncated =
+      (recent.data || []).length >= ORDERS_LOAD_LIMIT || (open.data || []).length >= ORDERS_LOAD_LIMIT
+    return { data: mergeLoadedOrders(recent.data, open.data), error: null, truncated }
   }, [sb])
 
   const loadOrders = useCallback(async () => {
@@ -287,6 +303,7 @@ export default function PosProvider({ staff, children }) {
     }
     setError(null)
     setOfflineSince(null)
+    noteOrdersTruncated(o.truncated)
     // Écriture cache fire-and-forget : jamais bloquante, jamais d'erreur visible.
     saveSnapshot('orders', o.data)
     const mappedOrders = o.data.map(enrichOrder)
@@ -310,7 +327,10 @@ export default function PosProvider({ staff, children }) {
         fetchOrders(),
         sb.from('menu_items').select('*').order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
-        isAdmin
+        // Dépenses : admin ET gérant (lecture is_manager en base) — le
+        // gérant fait la clôture, sans les dépenses son attendu tiroir
+        // était faux (dépenses espèces jamais déduites).
+        can(staff?.role, 'm')
           ? sb.from('expenses').select('*').order('spent_at', { ascending: false }).limit(EXPENSES_LOAD_LIMIT)
           : Promise.resolve({ data: [] }),
         sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z').order('code'),
@@ -328,6 +348,7 @@ export default function PosProvider({ staff, children }) {
     setError(firstError ? friendlyError(firstError.message) : null)
 
     if (o.data) {
+      noteOrdersTruncated(o.truncated)
       const mapped = o.data.map(enrichOrder)
       setOrders(mapped)
       detectChanges(mapped)
@@ -397,7 +418,7 @@ export default function PosProvider({ staff, children }) {
     if (e?.data) {
       setExpenses(e.data.map(x => ({ ...mapExpense(x), clientRef: x.client_ref || null })))
       saveSnapshot('expenses', e.data)
-      const truncated = isAdmin && e.data.length >= EXPENSES_LOAD_LIMIT
+      const truncated = can(staff?.role, 'm') && e.data.length >= EXPENSES_LOAD_LIMIT
       setExpensesTruncated(truncated)
       if (truncated && !expensesWarned.current) {
         expensesWarned.current = true
@@ -883,6 +904,8 @@ export default function PosProvider({ staff, children }) {
       // Vrai si les dépenses chargées atteignent EXPENSES_LOAD_LIMIT
       // (les plus anciennes ne sont pas affichées — averti par toast).
       expensesTruncated,
+      // Vrai si les commandes chargées atteignent ORDERS_LOAD_LIMIT (2000).
+      ordersTruncated,
       // Choix de la serveuse attributaire (à la prise de commande et dans
       // la fenêtre « Modifier ») : admin, gérant et compte partagé Serveur.
       // La serveuse, sur son propre compte, n'ont pas ce choix.
@@ -1160,11 +1183,15 @@ export default function PosProvider({ staff, children }) {
           toast('Commande annulée')
           return true
         }
-        return actQueued('Commande supprimée', 'cancel_order', { orderId: id }, async () => {
-          const { error: e1 } = await sb.rpc('staff_delete_order', { p_order: id })
-          if (!e1) return { error: null }
-          return sb.rpc('staff_cancel_order', { p_order: id })
-        })
+        // Annuler = statut « annule » (staff_cancel_order), JAMAIS une
+        // suppression définitive — surtout une commande déjà payée :
+        // la trace (lignes + paiements) doit rester en base, exclue des
+        // chiffres par le statut. (Rejeu hors-ligne : le handler
+        // cancel_order de lib/offline/mutation-send.js fait encore
+        // delete-then-cancel — hors domaine ici, à corriger là-bas.)
+        return actQueued('Commande annulée', 'cancel_order', { orderId: id }, () =>
+          sb.rpc('staff_cancel_order', { p_order: id })
+        )
       },
 
       /** Annuler UNE unité d'un produit (Eod, 28/11) : chaque produit a son
@@ -1442,7 +1469,7 @@ export default function PosProvider({ staff, children }) {
         )
       }
     }),
-    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated]
+    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated, ordersTruncated]
   )
 
   return <PosCtx.Provider value={api}>{children}</PosCtx.Provider>

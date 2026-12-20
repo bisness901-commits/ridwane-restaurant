@@ -18,6 +18,17 @@ const MAX_LINES = 30
 const MAX_NOTE = 140
 const VALID_TABLE = /^(T(0[1-9]|1[0-9]|20)|EMP)$/
 
+/** fetch avec délai maximal : un réseau qui pend ne bloque plus l'envoi
+ *  (la commande part alors en file hors-ligne au lieu d'attendre). */
+function fetchTimeout(url, options = {}, ms = 15_000) {
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+    return fetch(url, { ...options, signal: AbortSignal.timeout(ms) })
+  }
+  const ctrl = new AbortController()
+  const id = setTimeout(() => ctrl.abort(), ms)
+  return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(id))
+}
+
 function normalizeOrder(x, label) {
   if (!x) return null
   return {
@@ -128,7 +139,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       } else if (sessionToken) {
         // QR de session signé : le serveur seul sait quelle table il désigne
         try {
-          const r = await fetch('/api/table/session?s=' + encodeURIComponent(sessionToken))
+          const r = await fetchTimeout('/api/table/session?s=' + encodeURIComponent(sessionToken), {}, 8_000)
           const d = await r.json()
           if (!alive) return
           if (d?.ok && d.table && VALID_TABLE.test(d.table)) start = d.table
@@ -247,7 +258,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   /* Envoi d'une entrée de la file (utilisé aussi par la synchro automatique). */
   const postOrder = useCallback(
     row =>
-      fetch('/api/orders', {
+      fetchTimeout('/api/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -301,18 +312,31 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       items,
       note: 'Client QR : ' + clientName.trim()
     }
+    // Erreur transitoire (réseau coupé, timeout, 408/429/5xx) : la
+    // commande part en file (même client_ref : si le serveur l'avait en
+    // fait reçue, le renvoi est dédupliqué, pas de doublon). Refus
+    // définitif (400/403/422…) : message clair, panier gardé pour corriger.
+    const queueAndTell = async () => {
+      try {
+        await enqueue(entry)
+      } catch {
+        setBusy(false)
+        return toast('Envoi impossible et file indisponible sur ce téléphone : réessayez, votre panier est gardé.', 'error')
+      }
+      setBusy(false)
+      setCart([])
+      setCartOpen(false)
+      toast('Réseau instable : commande gardée sur ce téléphone, elle partira automatiquement.')
+    }
     try {
       const res = await postOrder(entry)
       const data = await res.json().catch(() => ({}))
-      setBusy(false)
       if (!res.ok) {
-        return toast(
-          res.status === 429
-            ? data.message || 'Trop de commandes, patientez une minute.'
-            : 'Refusé : ' + (data.message || 'commande refusée'),
-          'error'
-        )
+        if (res.status === 408 || res.status === 429 || res.status >= 500) return queueAndTell()
+        setBusy(false)
+        return toast('Refusé : ' + (data.message || 'commande refusée'), 'error')
       }
+      setBusy(false)
       setCart([])
       setCartOpen(false)
       const serverTotal = data.total ?? data.subtotal ?? data.order?.subtotal ?? data.order?.total
@@ -320,10 +344,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       await loadOrder()
       toast('Commande validée')
     } catch {
-      await enqueue(entry)
-      setBusy(false)
-      setCart([])
-      toast('Réseau coupé : commande gardée sur ce téléphone, elle partira automatiquement.')
+      return queueAndTell()
     }
   }
 

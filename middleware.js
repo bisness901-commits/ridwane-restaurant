@@ -42,9 +42,14 @@ export async function middleware(request) {
         headers: { 'content-type': 'application/json', 'retry-after': String(rl.retryAfter) }
       })
     }
-    // charge utile anormalement grosse : refusée avant lecture du corps
+    // charge utile anormalement grosse : refusée avant lecture du corps.
+    // Exception /api/scan-menu : une photo de menu en base64 pèse
+    // couramment 1 à 5 Mo (la route borne elle-même à 10 Mo décodés,
+    // soit ~13,4 Mo de base64) — le plafond générique de 100 Ko
+    // refusait TOUS les scans en 413 avant même la route.
+    const maxPayload = pathname === '/api/scan-menu' ? 14_000_000 : 100_000
     const len = Number(request.headers.get('content-length') || 0)
-    if (len > 100_000) {
+    if (len > maxPayload) {
       return new NextResponse(JSON.stringify({ error: 'payload_too_large' }), {
         status: 413,
         headers: { 'content-type': 'application/json' }
@@ -83,5 +88,8 @@ export async function middleware(request) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)']
+  // sw.js / manifest / page hors-ligne : fichiers statiques PWA, pas de
+  // rafraîchissement de session Supabase dessus (mise à jour du service
+  // worker plus rapide et jamais bloquée par Supabase).
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|sw\\.js$|manifest\\.webmanifest$|offline\\.html$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)']
 }

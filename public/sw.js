@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-offline-v7'
+const VERSION = 'ridwane-offline-v8'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
@@ -21,7 +21,12 @@ const SHELL = [
   '/favicon.png',
   '/brand/logo.jpg',
   '/brand/logo-ridwane.jpg',
-  '/brand/entete.jpg'
+  '/brand/entete.jpg',
+  // Logos d'impression (bon client + reçu) : précachés pour que le
+  // premier ticket, même hors-ligne, sorte avec ses logos.
+  '/brand/logo-print.png',
+  '/brand/masrvi-logo.png',
+  '/brand/whatsapp-logo.svg'
 ]
 // Toutes les photos du menu, mises en cache dès l'installation (Eod, 20/12) :
 // produits + images/icônes des rubriques, pour qu'elles s'affichent hors-ligne
@@ -108,7 +113,20 @@ async function trimCache() {
 
 self.addEventListener('message', event => {
   if (event.data === 'skip-waiting') self.skipWaiting()
+  if (event.data === 'trim-cache') event.waitUntil(trimCache())
 })
+
+// Trim périodique : activate ne suffit pas (un Primax peut rester des
+// jours sans redémarrer le SW pendant que les navigations/photos
+// s'accumulent). On reborne le cache au plus toutes les 10 minutes,
+// à l'occasion d'une écriture en cache.
+let lastTrim = 0
+function maybeTrim(event) {
+  const now = Date.now()
+  if (now - lastTrim < 10 * 60 * 1000) return
+  lastTrim = now
+  event.waitUntil(trimCache())
+}
 
 self.addEventListener('fetch', event => {
   const req = event.request
@@ -127,12 +145,15 @@ self.addEventListener('fetch', event => {
           const fresh = preload || (await fetch(req, { cache: 'no-store' }))
           const cache = await caches.open(VERSION)
           if (fresh.ok) cache.put(req, fresh.clone()).catch(() => {})
+          maybeTrim(event)
           return fresh
         } catch {
           const cache = await caches.open(VERSION)
-          // page déjà vue -> version en cache ; sinon page « hors ligne »
+          // page déjà vue -> version en cache ; sinon page « hors ligne ».
+          // ignoreSearch : /?k=<QR>, /login?err=… ou /pos?… retombent sur
+          // la page précachée sans paramètres plutôt que sur « hors ligne ».
           return (
-            (await cache.match(req)) ||
+            (await cache.match(req, { ignoreSearch: true })) ||
             (await cache.match('/offline.html')) ||
             new Response('Hors ligne', { status: 503, headers: { 'Content-Type': 'text/plain' } })
           )
@@ -149,7 +170,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(VERSION)
-        const hit = await cache.match(req)
+        const hit = await cache.match(req, { ignoreSearch: true })
         const revalidate = fetch(req)
           .then(fresh => {
             if (fresh.ok) cache.put(req, fresh.clone()).catch(() => {})
@@ -158,6 +179,7 @@ self.addEventListener('fetch', event => {
           .catch(() => null)
         if (hit) {
           event.waitUntil(revalidate)
+          maybeTrim(event)
           return hit
         }
         return (await revalidate) || new Response('', { status: 504 })
@@ -175,7 +197,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(VERSION)
-        const hit = await cache.match(req)
+        const hit = await cache.match(req, { ignoreSearch: true })
         if (hit) return hit
         try {
           const fresh = await fetch(req)
@@ -189,14 +211,15 @@ self.addEventListener('fetch', event => {
     return
   }
 
-  // --- Reste : réseau d'abord, cache en secours ---
+  // --- Reste : réseau d'abord, cache en secours (jamais l'API) ---
   event.respondWith(
     (async () => {
       try {
         return await fetch(req)
       } catch {
+        if (url.pathname.startsWith('/api/')) return new Response('', { status: 504 })
         const cache = await caches.open(VERSION)
-        return (await cache.match(req)) || new Response('', { status: 504 })
+        return (await cache.match(req, { ignoreSearch: true })) || new Response('', { status: 504 })
       }
     })()
   )

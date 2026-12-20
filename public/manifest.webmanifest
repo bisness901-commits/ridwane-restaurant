@@ -5,14 +5,14 @@
   "description": "Saveurs, Qualité, Accueil — Menu, commande à table et encaissement.",
   "lang": "fr",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "display_override": [
     "standalone",
     "minimal-ui"
   ],
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "background_color": "#002e25",
   "theme_color": "#002e25",
   "categories": [

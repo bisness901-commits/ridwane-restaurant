@@ -1306,3 +1306,93 @@ body{-webkit-tap-highlight-color:transparent;overflow-wrap:break-word}
   body.printing-accounting .rw-accounting .rw-hbar-fill,
   body.printing-accounting .rw-accounting .rw-dot{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* ===== Corrections UI/PWA (20/12 soir) — design validé inchangé =====
+   Bandeau hors-ligne, chevauchements Menu/Lia, GlassNav lisible en
+   clair, titre rubrique lisible en sombre, impression sans
+   répétitions ni pages blanches. */
+
+/* Bandeau hors-ligne : pilule centrée, jamais sur la barre du bas ni
+   sur les boutons Menu (gauche) / Lia (droite). */
+.rw-offline-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(.8rem + env(safe-area-inset-bottom));z-index:55;width:max-content;max-width:min(560px,calc(100vw - 230px));padding:.55rem .9rem;border-radius:999px;background:rgba(190,40,50,.95);color:#fff;text-align:center;font-size:.75rem;font-weight:600;line-height:1.35;box-shadow:0 12px 28px rgba(0,0,0,.3)}
+@media(max-width:1023px){
+  /* Au-dessus de la barre du bas flottante (POS + client QR). */
+  .rw-offline-banner{left:.6rem;right:.6rem;transform:none;width:auto;max-width:none;bottom:calc(5.3rem + env(safe-area-inset-bottom));border-radius:1rem}
+}
+@media(max-width:767px){
+  /* Menu (gauche) au même niveau que Lia (droite), au-dessus de la
+     barre du bas — avant, Menu restait collé en bas sur la barre. */
+  .rw-menu-btn{left:.8rem!important;bottom:calc(6rem + env(safe-area-inset-bottom))!important}
+  /* Lia ne couvre plus la barre d'envoi de Nouvelle commande. */
+  .rw-pos[data-tab='new'] .rw-lia-btn{bottom:calc(11.9rem + env(safe-area-inset-bottom))!important}
+  /* Hors-ligne : le bandeau prend la place au-dessus de la barre du
+     bas, Menu/Lia remontent au-dessus de lui, la barre d'envoi aussi. */
+  body[data-rw-offline='1'] .rw-menu-btn,
+  body[data-rw-offline='1'] .rw-lia-btn{bottom:calc(9.3rem + env(safe-area-inset-bottom))!important}
+  body[data-rw-offline='1'] .rw-pos[data-tab='new'] .pos-sendbar{bottom:calc(8.4rem + env(safe-area-inset-bottom))!important}
+  body[data-rw-offline='1'] .rw-pos[data-tab='new'] .rw-lia-btn{bottom:calc(14.6rem + env(safe-area-inset-bottom))!important}
+  .rw-install-btn{min-height:42px;padding:.45rem .6rem}
+}
+
+/* GlassNav lisible en clair (POS blanc) : avant, verre blanc sur blanc
+   et texte quasi blanc. Sombre : verre vert foncé, texte crème/doré. */
+.rw-pos .glass-nav{background:rgba(255,255,255,.82);border-color:rgba(94,168,128,.4);box-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(74,110,86,.14)}
+.rw-pos .glass-bubble{background:#dcefe2;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(74,110,86,.18)}
+.rw-pos .glass-item{color:#5d6a58}
+.rw-pos .glass-item.on{color:#0b4d33;font-weight:800}
+.rw-pos .glass-nav-arrow{background:rgba(255,255,255,.95);border-color:rgba(94,168,128,.45);color:#0b4d33;box-shadow:0 6px 16px rgba(74,110,86,.2)}
+html[data-theme="dark"] .rw-pos .glass-nav{background:rgba(13,43,29,.78);border-color:rgba(190,228,205,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 26px rgba(0,0,0,.45)}
+html[data-theme="dark"] .rw-pos .glass-bubble{background:rgba(232,197,82,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+html[data-theme="dark"] .rw-pos .glass-item{color:#cbbd8f}
+html[data-theme="dark"] .rw-pos .glass-item.on{color:#f2ead2;font-weight:800}
+html[data-theme="dark"] .rw-pos .glass-nav-arrow{background:rgba(10,42,26,.92);border-color:rgba(232,197,82,.45);color:#e8c552}
+
+/* Titre de rubrique lisible en sombre : « Choisissez une rubrique »
+   porte une couleur verte foncée en style inline (illisible sur fond
+   sombre) — le !important est nécessaire pour la corriger en CSS. */
+html[data-theme="dark"] .rw-menu-intro h3,
+html[data-theme="dark"] .rw-client h3.serif{color:#f2ead2!important}
+html[data-theme="dark"] .rw-rubrique .rw-rub-label,
+html[data-theme="dark"] .rw-client .rw-cat-label{color:#f2ead2}
+
+/* ===== Impression : une seule cible, en flux, sans répétitions =====
+   Avant : cible en position:fixed (répétée sur chaque page par Chrome)
+   + reste en visibility:hidden (hauteur de l'app conservée = pages
+   blanches). Maintenant : tout ce qui n'est ni la cible, ni un de ses
+   ancêtres, ni son contenu est en display:none ; les ancêtres sont
+   neutralisés ; la cible est en flux statique (planche QR et compta
+   peuvent couler sur plusieurs pages sans se répéter).
+   Priorité : ticket Primax > planche/ticket historique > comptabilité. */
+@media print{
+  html,body{background:#fff!important;color:#000!important;height:auto!important;min-height:0!important;overflow:visible!important}
+  body *{visibility:visible!important}
+  .no-print,.rw-bottomnav,.rw-menu-btn,.rw-lia-btn,.rw-offline-banner,.rw-drawer-wrap,.rw-more{display:none!important}
+  /* Ancêtres de la cible : aucun cadre, aucune hauteur imposée. */
+  body:has(#ticket-print) *:has(#ticket-print),
+  body:not(:has(#ticket-print)):has(#print-area) *:has(#print-area),
+  body.printing-accounting:not(:has(#ticket-print)):not(:has(#print-area)) *:has(.rw-accounting){
+    display:block!important;position:static!important;float:none!important;
+    margin:0!important;padding:0!important;width:auto!important;max-width:none!important;
+    height:auto!important;min-height:0!important;max-height:none!important;
+    overflow:visible!important;background:transparent!important;border:0!important;
+    box-shadow:none!important;transform:none!important;filter:none!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  /* Tout le reste disparaît vraiment (pas de hauteur fantôme). */
+  body:has(#ticket-print) *:not(:has(#ticket-print)):not(#ticket-print):not(#ticket-print *),
+  body:not(:has(#ticket-print)):has(#print-area) *:not(:has(#print-area)):not(#print-area):not(#print-area *),
+  body.printing-accounting:not(:has(#ticket-print)):not(:has(#print-area)) *:not(:has(.rw-accounting)):not(.rw-accounting):not(.rw-accounting *){
+    display:none!important}
+  /* Cibles en flux statique. */
+  #ticket-print{display:block!important;position:static!important;left:auto!important;top:auto!important;
+    width:72mm;margin:0;padding:3mm;background:#fff!important;color:#000!important;
+    font-family:ui-monospace,'Courier New',monospace;line-height:1.25;break-after:avoid}
+  #ticket-print hr{border:0;border-top:1px dashed #000;margin:2mm 0}
+  #print-area{position:static!important;inset:auto!important;width:auto;margin:0;padding:10mm;
+    background:#fff!important;color:#000!important;overflow:visible;break-after:avoid}
+  body.printing-accounting .rw-accounting{position:static!important;inset:auto!important;width:auto;
+    margin:0;padding:10mm;background:#fff!important;color:#000!important;break-after:avoid}
+  body.printing-accounting .rw-accounting *{color:#000!important}
+  body.printing-accounting .rw-accounting .mut{color:#444!important}
+  .print-card{break-inside:avoid}
+  #ticket-print img,#print-area img{max-width:100%}
+}

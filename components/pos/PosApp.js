@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import Icon from '@/components/Icon'
 import ThemeToggle from '@/components/ThemeToggle'
-import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can } from '@/lib/config'
+import { InstallButton } from '@/components/PwaRegister'
+import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can, isRecapOrder } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import NewOrderTab from './NewOrderTab'
@@ -40,7 +41,7 @@ const DISPLAY_MODES = [
 ]
 
 export default function PosApp({ onBackToMenu }) {
-  const { staff, orders, menu, tables, loading, error, readyAlerts, dismissReady, lowStock, pendingCount, offlineSince } = usePos()
+  const { staff, orders, menu, tables, loading, error, readyAlerts, dismissReady, lowStock, pendingCount, offlineSince, ordersTruncated } = usePos()
   const [tab, setTab] = useState(() => (can(staff?.role, 'o') ? 'new' : 'orders'))
   const [busy, setBusy] = useState(false)
   const [displayMode, setDisplayMode] = useState('auto')
@@ -60,7 +61,7 @@ export default function PosApp({ onBackToMenu }) {
   const openCount = orders.filter(o => !o.closed && o.st !== 'Annulé').length
   // Produits non payés des commandes en cours (compteur de l'onglet Liste paiement).
   const payLinesCount = orders
-    .filter(o => !o.closed && o.st !== 'Annulé')
+    .filter(o => !o.closed && o.status !== 'annule' && !isRecapOrder(o))
     .reduce((n, o) => n + (o.items || []).reduce((a, i) => a + Math.max(0, i.qty - (i.paidQty || 0)), 0), 0)
 
   const onlineOrders = orders.filter(o => o.channel === 'online' && !o.closed)
@@ -112,7 +113,7 @@ export default function PosApp({ onBackToMenu }) {
     key === 'orders' && openCount ? openCount : key === 'paylist' && payLinesCount ? payLinesCount : key === 'menu' ? menu.length : 0
 
   return (
-    <div className="rw-pos" data-display={displayMode}>
+    <div className="rw-pos" data-display={displayMode} data-tab={tab}>
       <div className="rw-shell">
         {/* Barre latérale admin validée par Eod (19/12) : claire, logo,
             onglets réels selon le rôle, actif vert foncé. Sur téléphone
@@ -153,6 +154,7 @@ export default function PosApp({ onBackToMenu }) {
               <input type="search" enterKeyHint="search" autoComplete="off" value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
             </label>
             <ThemeToggle />
+            <InstallButton className="btn sm rw-install-btn" />
             <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('orders') ? 'orders' : firstTab)} aria-label="Notifications — commandes en cours">
               🔔{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
             </button>
@@ -179,6 +181,15 @@ export default function PosApp({ onBackToMenu }) {
             s'affiche en rouge en haut, sur TOUS les profils. « Voir le
             stock » n'apparaît que pour ceux qui ont l'onglet Stock Cuisine
             (admin, gérant, cuisine) — pour les serveuses, juste le message. */}
+        {ordersTruncated && (
+          <div
+            className="mb-4 rounded-xl p-3 text-sm font-bold"
+            role="alert"
+            style={{ background: '#fff3d6', border: '1px solid #e8c552', color: '#8a5a00' }}
+          >
+            ⚠ Commandes : limite de chargement de 2000 atteinte, les plus anciennes ne sont pas affichées — les chiffres (Statistiques, reste à encaisser, Historique) peuvent être incomplets.
+          </div>
+        )}
         {lowStock.length > 0 && (
           <div
             className="mb-4 flex flex-wrap items-center gap-3 rounded-xl p-3 text-sm font-bold"
@@ -249,7 +260,7 @@ export default function PosApp({ onBackToMenu }) {
             et poussaient les Menus hors de l'écran — le menu doit apparaître
             en entier sans défiler. */}
         <div className="rw-printstation mt-3">
-          <PrintStation />
+          <PrintStation role={staff?.role || ''} />
         </div>
 
         {onBackToMenu && (
@@ -269,7 +280,7 @@ export default function PosApp({ onBackToMenu }) {
       {tab !== 'new' && can(staff?.role, 'o') && (
         <button
           type="button"
-          className="btn gold"
+          className="btn gold rw-menu-btn"
           style={{ position: 'fixed', left: 14, bottom: 14, zIndex: 40, fontSize: '1.15rem', padding: '.8rem 1.2rem', boxShadow: '0 4px 18px rgba(0,0,0,.5)' }}
           onClick={() => { setTab('new'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
           aria-label="Retour au menu"

@@ -405,14 +405,15 @@ test('quantité absolue rejouée : pas d\u2019addition double', async () => {
   assert.equal(fake.state.orderItems.has('i1'), false)
 })
 
-test('annulation rejouée : pas d\u2019erreur (delete puis cancel, deux fois)', async () => {
+test('annulation rejouée : statut annulé, jamais supprimée, deux fois sans erreur', async () => {
   const fake = makeFakeSb()
   fake.seedOrder({ id: 'o1' })
   const e = entry('cancel_order', 'cancel-twice', { orderId: 'o1' })
   assert.equal((await sendMutationOp(fake, e)).ok, true)
-  assert.equal(fake.state.orders.has('o1'), false, 'supprimée au 1er envoi')
+  assert.equal(fake.state.orders.has('o1'), true, 'conservée, pas supprimée')
+  assert.equal(fake.state.orders.get('o1').status, 'annule')
   const again = await sendMutationOp(fake, e)
-  assert.equal(again.ok, true, 'renvoi sur une commande déjà supprimée = no-op, pas d\u2019erreur')
+  assert.equal(again.ok, true, 'renvoi sur une commande déjà annulée = no-op, pas d\u2019erreur')
   assert.equal(again.status, 200)
 })
 

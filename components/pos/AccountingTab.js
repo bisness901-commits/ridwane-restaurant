@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { M, countedOrders } from '@/lib/config'
+import { M, countedOrders, serviceDayKey, serviceDayWindow, shiftDayKey } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { addFixedCharge, deleteFixedCharge, listFixedCharges, listLosses, safeQuery } from '@/lib/api/pilier78'
@@ -16,9 +16,9 @@ const KPI = ({ label, value, sub, tone = '' }) => (
   </div>
 )
 
-// Jour UTC = jour de Nouakchott (GMT) : périodes alignées sur minuit UTC,
-// jamais sur le fuseau de l'appareil.
-const utcDayKey = t => new Date(t).toISOString().slice(0, 10)
+// Périodes en jours de SERVICE (7h -> 7h, UTC = Nouakchott), jamais le
+// jour calendaire ni le fuseau de l'appareil : après minuit, la soirée
+// de la veille compte encore dans son jour de service.
 const parseAmount = v => Number(String(v ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
 
 const toCsv = rows => rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n')
@@ -30,9 +30,9 @@ const toCsv = rows => rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/
  * - Marge / food cost par plat = prix − coût ingrédients (fiches RecipesTab).
  * - Seuil de rentabilité journalier = charges fixes du mois / 30 / taux de
  *   marge moyen (recettes à atteindre chaque jour pour couvrir les fixes).
- * - Export CSV (Blob, téléchargement) + Imprimer / PDF (window.print).
- *   .xlsx uniquement si SheetJS (window.XLSX) est présent — il ne l'est pas
- *   dans ce projet (pas de dépendance sheetjs) : le bouton propose le CSV.
+ * - Export CSV (Blob, téléchargement, s'ouvre dans Excel) + Imprimer / PDF.
+ *   Pas de bouton .xlsx : SheetJS n'est pas dans le projet, un bouton qui
+ *   ne fait qu'afficher une erreur est un bouton mort.
  * Nécessite supabase/13_pilier78.sql pour charges fixes et pertes.
  */
 export default function AccountingTab() {
@@ -74,9 +74,8 @@ export default function AccountingTab() {
   }, [menu, recipes, options, ingById])
 
   const stats = useMemo(() => {
-    const nowD = new Date()
-    const utcMidnight = Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate())
-    const since = period === 1 ? utcMidnight : utcMidnight - (period - 1) * 864e5
+    const svcToday = serviceDayKey(Date.now())
+    const since = serviceDayWindow(shiftDayKey(svcToday, -(period - 1))).start
     // Récap ouverte : pas une recette. Annulées exclues des paiements.
     const realOrders = countedOrders(orders).filter(o => o.status !== 'annule')
     const pays = realOrders.flatMap(o => o.pays).filter(p => p.t >= since)
@@ -103,11 +102,11 @@ export default function AccountingTab() {
     const nDays = period === 1 ? 7 : period
     const seriesLabel = nDays + ' derniers jours'
     const series = [...Array(nDays)].map((_, i) => {
-      const d = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate() - (nDays - 1 - i)))
-      const key = utcDayKey(d)
+      const key = shiftDayKey(svcToday, i - (nDays - 1))
+      const d = new Date(key + 'T12:00:00Z')
       return { label: d.toLocaleDateString('fr-FR', { ...(nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }), timeZone: 'UTC' }),
-        a: realOrders.flatMap(o => o.pays).filter(p => utcDayKey(p.t) === key).reduce((x, p) => x + p.amt, 0),
-        b: expenses.filter(e => utcDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
+        a: realOrders.flatMap(o => o.pays).filter(p => serviceDayKey(p.t) === key).reduce((x, p) => x + p.amt, 0),
+        b: expenses.filter(e => serviceDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0
     const curve = series.map(d => ({ label: d.label, value: (cum += d.a - d.b) }))
@@ -140,13 +139,20 @@ export default function AccountingTab() {
   // marque le body le temps de l'impression pour rendre la compta visible.
   const printAccounting = () => {
     document.body.classList.add('printing-accounting')
+    // Aperçu blanc (bug) : l'ancien setTimeout(1000) retirait la classe
+    // pendant que l'aperçu Chrome, en direct, était encore ouvert.
+    // On ne nettoie qu'à la fermeture (afterprint), avec un filet de
+    // sécurité long si afterprint ne vient jamais.
+    let timer = null
     const cleanup = () => {
+      if (timer) clearTimeout(timer)
       document.body.classList.remove('printing-accounting')
       window.removeEventListener('afterprint', cleanup)
     }
     window.addEventListener('afterprint', cleanup)
-    window.print()
-    setTimeout(cleanup, 1000)
+    timer = setTimeout(cleanup, 60_000)
+    // Laisser le navigateur appliquer la classe avant l'aperçu.
+    requestAnimationFrame(() => window.print())
   }
 
   const exportCsv = () => {
@@ -174,14 +180,6 @@ export default function AccountingTab() {
     toast('CSV exporté')
   }
 
-  const exportXlsx = () => {
-    if (typeof window !== 'undefined' && window.XLSX) {
-      toast('SheetJS détecté : export .xlsx à brancher (window.XLSX présent)', 'error')
-    } else {
-      toast('Pas de SheetJS dans ce projet : utilisez l’export CSV (compatible Excel)', 'error')
-    }
-  }
-
   return (
     <div className="rw-dash rw-accounting">
       <div className="flex flex-wrap items-center gap-2">
@@ -189,8 +187,7 @@ export default function AccountingTab() {
         <SegTabs value={period} onChange={setPeriod} options={[
           { value: 1, label: "Aujourd'hui" }, { value: 7, label: '7 jours' }, { value: 30, label: '30 jours' }
         ]} />
-        <button className="btn sm no-print" onClick={exportCsv}>Export CSV</button>
-        <button className="btn sm no-print" onClick={exportXlsx} title="Nécessite SheetJS (non installé)">Export .xlsx</button>
+        <button className="btn sm no-print" onClick={exportCsv} title="Fichier CSV, s’ouvre dans Excel">Export CSV (Excel)</button>
         <button className="btn sm no-print" onClick={printAccounting}>Imprimer / PDF</button>
       </div>
 
