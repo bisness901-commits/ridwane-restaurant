@@ -56,6 +56,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   const [noteText, setNoteText] = useState('')
   const [clientName, setClientName] = useState('')
   const [confirmation, setConfirmation] = useState(null)
+  const [cartOpen, setCartOpen] = useState(false) // téléphone : panneau commande en feuille du bas
 
   const tableLabel = useMemo(() => {
     const found = tables.find(x => x.code === code)
@@ -259,6 +260,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         )
       }
       setCart([])
+      setCartOpen(false)
       setConfirmation({ total: Number(data.total ?? cartTotal), table: tableLabel })
       await loadOrder()
       toast('Commande validée')
@@ -310,7 +312,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   }), [navCats, menu, cart])
 
   return (
-    <div className="min-h-dvh">
+    <div className="rw-client min-h-dvh">
       <header className="bar sticky top-0 z-20" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
@@ -335,7 +337,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl p-3 sm:p-5">
+      <main className="relative z-10 mx-auto max-w-6xl p-3 pb-32 sm:p-5 lg:pb-5">
         <span id="menu" />
 
         {!code && (
@@ -364,7 +366,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               // puis on revient ici pour une autre rubrique avant de lancer.
               <div>
                 <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                   {catCards.map(c => (
                     <button
                       key={c.id}
@@ -372,7 +374,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                       className="card rise flex flex-col overflow-hidden text-left"
                       onClick={() => setCat(c.id)}
                     >
-                      <div className="relative flex h-36 items-center justify-center text-4xl" style={{ background: 'rgba(20,5,9,.4)' }}>
+                      <div className="relative flex h-28 items-center justify-center text-4xl sm:h-36" style={{ background: 'rgba(20,5,9,.4)' }}>
                         {c.img ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={safeImg(c.img)} alt={c.label} loading="lazy" className="h-full w-full object-cover" />
@@ -406,13 +408,13 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                   </button>
                   <h3 className="serif text-lg font-bold">{navCats.find(c => c.id === cat)?.label || cat}</h3>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                 {dishes.map((m, i) => {
                   const qty = dishQty(m)
                   return (
                   <article key={m.id} className="card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
                     <div
-                      className="relative flex h-36 items-center justify-center text-4xl"
+                      className="relative flex h-28 items-center justify-center text-4xl sm:h-36"
                       style={{ background: 'rgba(20,5,9,.4)', ...(CLIENT_ORDERING ? { cursor: 'pointer' } : null) }}
                       // Comme sur le POS : taper la photo ajoute +1 (2e tap = 2).
                       onClick={CLIENT_ORDERING ? () => addToCart(m) : undefined}
@@ -446,8 +448,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                       </span>
                     </div>
                     <div className="flex flex-1 flex-col gap-1 p-3">
-                      <h3 className="serif font-bold leading-tight">{m.name}</h3>
-                      {m.description && <p className="mut text-xs leading-snug">{m.description}</p>}
+                      <h3 className="serif text-[.95rem] font-bold leading-tight sm:text-base">{m.name}</h3>
+                      {m.description && <p className="mut line-clamp-2 text-xs leading-snug">{m.description}</p>}
                       {CLIENT_ORDERING && (
                         <div className="bd mt-auto flex items-center justify-between gap-2 border-t pt-3">
                           <button
@@ -483,7 +485,20 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           </div>
 
           {CLIENT_ORDERING && (
-          <aside className="space-y-3" id="cart-anchor">
+          <aside
+            id="cart-anchor"
+            className={
+              'space-y-3 ' +
+              (cartOpen
+                ? 'fixed inset-x-0 bottom-0 z-40 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:static lg:max-h-none lg:overflow-visible lg:rounded-none lg:p-0 lg:shadow-none'
+                : 'hidden lg:block')
+            }
+            style={cartOpen ? { background: '#fffdf7' } : undefined}
+          >
+            <div className="flex items-center justify-between lg:hidden">
+              <b className="serif gt">Ma commande</b>
+              <button type="button" className="btn sm" onClick={() => setCartOpen(false)} aria-label="Fermer le panier">✕ Fermer</button>
+            </div>
             {order && (
               <div className="card gb space-y-1 p-3 text-sm">
                 <b className="serif gt">Votre commande en cours</b>
@@ -579,14 +594,28 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         </div>
       </main>
 
-      {CLIENT_ORDERING && cartCount > 0 && (
-        <button
-          className="btn gold fixed right-4 z-30 shadow-lg lg:hidden"
-          style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-          onClick={() => document.getElementById('cart-anchor')?.scrollIntoView({ behavior: 'smooth' })}
-        >
-          Ma commande ({cartCount}) · {M(grandTotal)}
-        </button>
+      {/* Barre du bas téléphone (Eod, 20/12) : comme côté serveuse, le
+          client voit seulement le menu, panier au centre, aucun espace
+          équipe. */}
+      {CLIENT_ORDERING && (
+        <nav className="rw-bottomnav" aria-label="Navigation client téléphone">
+          <button type="button" className={!cartOpen && cat === 'Tous' ? 'on' : ''} onClick={() => { setCartOpen(false); setCat('Tous'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+            <Icon name="plate" size={21} /><span>Menu</span>
+          </button>
+          <button type="button" onClick={() => setPicker(true)}>
+            <Icon name="table" size={21} /><span>Table</span>
+          </button>
+          <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => setCartOpen(v => !v)}>
+            <span className="rw-cartbtn-ic">🛒{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
+          </button>
+          <button type="button" className={cartOpen ? 'on' : ''} onClick={() => setCartOpen(true)}>
+            <Icon name="box" size={21} /><span>Commande</span>
+            {order && <span className="rw-badge">1</span>}
+          </button>
+          <button type="button" onClick={() => setCartOpen(true)}>
+            <Icon name="fork" size={21} /><span>{cartCount > 0 ? M(grandTotal) : 'Valider'}</span>
+          </button>
+        </nav>
       )}
 
       {CLIENT_ORDERING && picker && (

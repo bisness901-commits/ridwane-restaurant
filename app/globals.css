@@ -674,3 +674,14 @@ body{overflow-x:clip}
 @media(max-width:767px){
   .rw-lia-btn{bottom:calc(6rem + env(safe-area-inset-bottom))!important}
 }
+/* Client QR téléphone/tablette (Eod, 20/12) : même barre du bas que
+   côté serveuse jusqu'à 1023px, panier au centre, menu seulement. */
+@media(max-width:1023px){
+  .rw-client .rw-bottomnav{position:fixed;left:.6rem;right:.6rem;bottom:calc(.6rem + env(safe-area-inset-bottom));z-index:45;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:#fffdf7;border:1px solid #e9dfc9;border-radius:1.4rem;box-shadow:0 14px 34px rgba(74,58,20,.22);padding:.45rem .3rem .5rem}
+  .rw-client .rw-bottomnav button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.15rem;border:0;background:transparent;color:#75806f;font-size:.68rem;font-weight:700;padding:.3rem 0;cursor:pointer;min-width:0}
+  .rw-client .rw-bottomnav button.on{color:#0b4d33}
+  .rw-client .rw-bottomnav button.on::before{content:'';position:absolute;top:-.45rem;width:26px;height:3px;border-radius:99px;background:#d9b43f}
+  .rw-client .rw-bottomnav .rw-badge{top:-2px;right:calc(50% - 22px)}
+  .rw-client .rw-cartbtn-ic{position:relative;width:52px;height:52px;margin-top:-26px;border-radius:50%;background:#0b4d33;color:#fff;display:grid;place-items:center;font-size:1.35rem;box-shadow:0 10px 22px rgba(11,77,51,.35),0 0 0 4px #faf6ec}
+  .rw-client .rw-cartbtn{color:#0b4d33!important}
+}
