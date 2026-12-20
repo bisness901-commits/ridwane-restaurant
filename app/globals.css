@@ -1037,3 +1037,17 @@ html{font-size:17px}
   html[data-theme="dark"] .rw-pos .mut,html[data-theme="dark"] .rw-client .mut,html[data-theme="dark"] .rw-banner p{color:#b7a97e}
   html[data-theme="dark"] .rw-cart-line img,html[data-theme="dark"] .rw-logo img,html[data-theme="dark"] .rw-hello img{box-shadow:none!important}
 }
+
+/* Menu agrandi ordinateur (Eod, 20/12, capture tracée en vert) :
+   cartes rubriques plus grandes, hauteur en dvh pour que les 6
+   rubriques + noms + table tiennent sans défiler, Primax inclus. */
+@media(min-width:768px){
+  .rw-pos .rw-rubriques{gap:.75rem}
+  .rw-pos .rw-rubrique img{height:clamp(84px,19dvh,215px)}
+  .rw-pos .rw-rubrique .rw-rub-label{min-height:44px;padding:.45rem .75rem;font-size:1.08rem}
+}
+@media(min-width:1024px){
+  .rw-client .rw-rubriques{gap:1rem}
+  .rw-client .rw-rubrique img{height:clamp(140px,24dvh,240px)}
+  .rw-client .rw-rubrique .rw-rub-label{padding:.85rem 1.1rem;font-size:1.15rem}
+}
