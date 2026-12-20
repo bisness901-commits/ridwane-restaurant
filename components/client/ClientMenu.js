@@ -504,7 +504,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                 ? 'fixed inset-x-0 bottom-0 z-40 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:static lg:max-h-none lg:overflow-visible lg:rounded-none lg:p-0 lg:shadow-none'
                 : 'hidden lg:block')
             }
-            style={cartOpen ? { background: '#fffdf7' } : undefined}
+            
           >
             <div className="flex items-center justify-between lg:hidden">
               <b className="serif gt">Ma commande</b>

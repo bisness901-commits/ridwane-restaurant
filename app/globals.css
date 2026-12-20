@@ -14,6 +14,7 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
+html[data-theme='light'] { color-scheme: light; }
 
 html {
   background: var(--bg);

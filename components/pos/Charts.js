@@ -11,7 +11,7 @@ export function Donut({ data, size = 150, center, sub }) {
     <div className="rw-donut" style={{ width: size, height: size }}>
       <svg viewBox="0 0 140 140">
         <circle cx="70" cy="70" r={r} fill="none" strokeWidth="20" className="rw-donut-track" />
-        {total > 0 && data.filter(d => d.value > 0).map((d, i) => {
+        {total > 0 && data.map((d, i) => ({ d, i })).filter(x => x.d.value > 0).map(({ d, i }) => {
           const frac = d.value / total
           const el = <circle key={d.label} cx="70" cy="70" r={r} fill="none" stroke={d.color || CHART_COLORS[i % 8]} strokeWidth="20"
             strokeDasharray={`${Math.max(0, frac * c - 3)} ${c}`} strokeDashoffset={-off * c} transform="rotate(-90 70 70)" strokeLinecap="round" />

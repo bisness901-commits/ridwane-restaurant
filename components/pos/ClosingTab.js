@@ -35,7 +35,7 @@ export default function ClosingTab({ ownerPhone = '' }) {
 
   const today = useMemo(() => {
     const key = new Date().toDateString()
-    const pays = orders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key)
+    const pays = orders.filter(o => o.status !== 'annule').flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key)
     const byMethod = PAY_METHODS.map(m => ({
       label: m,
       total: pays.filter(p => p.op === m).reduce((a, p) => a + p.amt, 0)
