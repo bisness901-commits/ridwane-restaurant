@@ -523,11 +523,15 @@ body{overflow-x:clip}
   .rw-side:hover,.rw-side:focus-within{width:232px;flex-basis:232px;box-shadow:18px 0 40px rgba(74,58,20,.16)}
   .rw-logo img{width:46px;height:46px;transition:width .22s ease,height .22s ease}
   .rw-side:hover .rw-logo img,.rw-side:focus-within .rw-logo img{width:74px;height:74px}
-  .rw-logo>span,.rw-label,.rw-user{opacity:0;white-space:nowrap;transition:opacity .15s ease;pointer-events:none}
-  .rw-logo>span{height:0;overflow:hidden}
-  .rw-side:hover .rw-logo>span,.rw-side:focus-within .rw-logo>span{opacity:1;height:auto;pointer-events:auto}
-  .rw-side:hover .rw-label,.rw-side:focus-within .rw-label,.rw-side:hover .rw-user,.rw-side:focus-within .rw-user{opacity:1;pointer-events:auto}
+  /* Libellés en display:none replié : en opacity:0 ils gardaient leur
+     largeur et poussaient les icônes hors de la barre (carré vert vide
+     vu par Eod, 20/12). */
+  .rw-logo>span,.rw-label,.rw-user{display:none}
+  .rw-side:hover .rw-logo>span,.rw-side:focus-within .rw-logo>span{display:block}
+  .rw-side:hover .rw-label,.rw-side:focus-within .rw-label{display:inline;white-space:nowrap}
+  .rw-side:hover .rw-user,.rw-side:focus-within .rw-user{display:block}
   .rw-nav button{justify-content:center;padding:.55rem 0}
+  .rw-nav button svg{flex:0 0 auto;display:block}
   .rw-side:hover .rw-nav button,.rw-side:focus-within .rw-nav button{justify-content:flex-start;padding:.55rem .75rem}
   .rw-nav button.on::after{display:none}
   .rw-side:hover .rw-nav button.on::after,.rw-side:focus-within .rw-nav button.on::after{display:block}
