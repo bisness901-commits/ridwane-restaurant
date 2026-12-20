@@ -209,7 +209,7 @@ export default function PosApp({ onBackToMenu }) {
         {/* Impression auto EN BAS (Eod, 28/11) : les boutons étaient en haut
             et poussaient les Menus hors de l'écran — le menu doit apparaître
             en entier sans défiler. */}
-        <div className="mt-3">
+        <div className="rw-printstation mt-3">
           <PrintStation />
         </div>
 

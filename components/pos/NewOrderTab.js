@@ -418,7 +418,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
           — Commandes, Liste paiement, Historique — sans passer par la barre
           d'onglets. */}
       {isServeuse && (
-        <div className="flex items-center justify-between">
+        <div className="rw-serveuse-head flex items-center justify-between">
           <h2 className="serif text-xl font-bold">Nouvelle commande</h2>
           <div className="relative">
             <button type="button" className="btn" style={{ fontSize: '1.25rem', lineHeight: 1, padding: '.4rem .8rem' }} aria-label="Autres écrans" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
@@ -473,12 +473,12 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             (Eod, 26/11) — en entrant on voit le menu directement, sans
             défiler ; le bouton Table était au-dessus et poussait les
             Menus hors de l'écran. */}
-        <div className="min-w-0 space-y-4">
-          <section className="card min-w-0 px-4 pb-4 pt-2">
+        <div className="rw-order-left min-w-0 space-y-4">
+          <section className="card rw-menu-section min-w-0 px-4 pb-4 pt-2">
             {/* Écritures au-dessus du menu rendues plus petites (Eod,
                 20/12) : le menu est soulevé, on voit les noms des plats
                 en bas sans défiler. */}
-            <div className="mb-1 flex flex-wrap items-center gap-2">
+            <div className="rw-menu-head mb-1 flex flex-wrap items-center gap-2">
               <h2 className="serif flex-1 text-sm font-bold">1. Menu</h2>
             <button type="button" className={'btn sm ' + (stockOn ? 'on' : '')} onClick={toggleStock} title="Activer / désactiver la dépendance du stock : quand c'est OFF, la rupture et le plafond ne bloquent plus les commandes">
               Stock : {stockOn ? 'ON' : 'OFF'}
@@ -488,7 +488,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             // Rubriques (Eod, 26/11) : une image par catégorie. On clique sur
             // l'image, on voit tous les plats de la rubrique, on choisit,
             // puis on revient ici pour une autre rubrique avant de lancer.
-            <div>
+            <div className="rw-menu-intro">
               <span className="chip" style={{fontSize:'.62rem',padding:'.1rem .5rem'}}>♛ NOTRE MENU</span><h3 className="serif mb-0 mt-0.5 text-base font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-1.5 text-xs">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
               <div className="rw-rubriques">
                 {catCards.map(c => (
@@ -577,7 +577,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
         {/* Bouton Table en bas des Menus (Eod, 26/11) : en entrant on voit
             le menu directement, sans défiler ; le bouton était au-dessus
             et poussait les Menus hors de l'écran. */}
-        <section className="card p-4">
+        <section className="card rw-table-section p-4">
           <h2 className="serif mb-2 text-xl font-bold">2. Table</h2>
           <button type="button" className="btn gold w-full" style={{ fontSize: '1.05rem', padding: '.7rem 1rem' }} onClick={() => setTablePickerOpen(true)}>
             Table : {table ? tableLabel || table : 'Choisir une table'}
@@ -597,7 +597,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             </p>
           ) : (
             <>
-              <div>
+              <div className="rw-cart-lines">
                 {lines.map(l => {
                   const dish = menu.find(d => d.id === l.id)
                   const unit = l.takeaway ? TAKEAWAY_PRICE : l.price
