@@ -93,9 +93,9 @@ export default function PosApp({ onBackToMenu }) {
           </button>
           <nav className="rw-nav" aria-label="Sections">
             {visibleTabs.map(t => (
-              <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
-                <Icon name={ICONS[t.key]} size={18} />
-                {t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}
+              <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)} title={t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label} aria-label={t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}>
+                <Icon name={ICONS[t.key]} size={20} />
+                <span className="rw-label">{t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}</span>
                 {tabCount(t.key) > 0 && <span className="rw-count">{tabCount(t.key)}</span>}
               </button>
             ))}

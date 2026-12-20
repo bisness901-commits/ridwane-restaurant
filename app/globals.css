@@ -515,6 +515,27 @@ body{overflow-x:clip}
 .rw-nav button.on .rw-count{margin-left:0;background:#e8c552}
 .rw-user{margin-top:auto;background:#0b4d33;color:#fff;border-radius:1rem;padding:.9rem}
 .rw-user small{color:#e8c552;display:block}
+/* Barre repliée icônes seulement (Eod, 20/12) : logo en haut, libellés
+   cachés tant qu'on ne la touche pas, le menu prend la place. Survol ou
+   focus = elle s'ouvre avec les libellés, en surimpression. */
+@media(min-width:901px){
+  .rw-side{width:76px;flex:0 0 76px;padding:1rem .65rem;overflow-x:hidden;transition:width .22s ease,flex-basis .22s ease,box-shadow .22s ease}
+  .rw-side:hover,.rw-side:focus-within{width:232px;flex-basis:232px;box-shadow:18px 0 40px rgba(74,58,20,.16)}
+  .rw-logo img{width:46px;height:46px;transition:width .22s ease,height .22s ease}
+  .rw-side:hover .rw-logo img,.rw-side:focus-within .rw-logo img{width:74px;height:74px}
+  .rw-logo>span,.rw-label,.rw-user{opacity:0;white-space:nowrap;transition:opacity .15s ease;pointer-events:none}
+  .rw-logo>span{height:0;overflow:hidden}
+  .rw-side:hover .rw-logo>span,.rw-side:focus-within .rw-logo>span{opacity:1;height:auto;pointer-events:auto}
+  .rw-side:hover .rw-label,.rw-side:focus-within .rw-label,.rw-side:hover .rw-user,.rw-side:focus-within .rw-user{opacity:1;pointer-events:auto}
+  .rw-nav button{justify-content:center;padding:.55rem 0}
+  .rw-side:hover .rw-nav button,.rw-side:focus-within .rw-nav button{justify-content:flex-start;padding:.55rem .75rem}
+  .rw-nav button.on::after{display:none}
+  .rw-side:hover .rw-nav button.on::after,.rw-side:focus-within .rw-nav button.on::after{display:block}
+  .rw-nav .rw-count{position:absolute;margin:0;transform:translate(14px,-14px);padding:0 .32rem;font-size:.65rem}
+  .rw-nav button{position:relative}
+  .rw-side:hover .rw-count,.rw-side:focus-within .rw-count{position:static;transform:none;margin-left:auto;padding:.05rem .45rem;font-size:.72rem}
+  .rw-user{padding:.9rem .4rem;text-align:center}
+}
 .rw-main{flex:1;min-width:0}
 .rw-top{display:flex;align-items:center;gap:.8rem;padding:.9rem 1.2rem 0;color:#0b4d33;font-weight:600;font-size:.9rem}
 .rw-banner{position:relative;display:grid;grid-template-columns:1.05fr .95fr;overflow:hidden;border-radius:1.4rem;background:linear-gradient(105deg,#fff8e8,#f7ecd2);border:1px solid #e9dfc9;box-shadow:0 12px 30px rgba(74,58,20,.08)}
