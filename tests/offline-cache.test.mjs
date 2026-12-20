@@ -242,8 +242,8 @@ test('fallback : erreur serveur → snapshot servi, mappé avec le vrai mapOrder
   // Les calculs StatsTab tournent tels quels sur ces données mappées :
   // Reste à encaisser CD-1001 = (2×50 + 1×60 Emporté) − 50 payés = 110 ;
   // CD-1002 = 1×60 Emporté = 60.
-  assert.equal(rest(o1), 110)
-  assert.equal(rest(r.orders[1]), 60)
+  assert.equal(rest(o1), 100) // Ridwane : note « Emporté » ne change pas le prix
+  assert.equal(rest(r.orders[1]), 50)
   await clearSnapshots()
 })
 

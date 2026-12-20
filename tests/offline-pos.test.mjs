@@ -225,7 +225,8 @@ test('erreur de validation : l’entrée est retirée (documenté, pas un bug)',
   await enqueueGeneric({ kind: 'order', client_ref: 'ref-bad', payload: payloadNew('S1', null) })
   const badProduct = { rpc: async () => ({ data: null, error: { message: 'Produit indisponible: Nous-nous' } }) }
   const r = await flushGeneric(entry => sendPosOrderOp(badProduct, entry), { force: true })
-  assert.equal(r.sent, 1, 'flush compte la suppression comme envoyée (contrat outbox-generic)')
+  assert.equal(r.rejected, 1, 'flush compte le refus à part, signalé à l\'écran (20/12)')
+  assert.equal(r.sent, 0)
   assert.equal(r.remaining, 0)
   await clearQueue()
 })
@@ -269,8 +270,8 @@ test('ticket local : contenu (lignes, Emporté à 60 MRU, code temporaire)', () 
   ])
   // Total du ticket client (même calcul que PrintStation) : 60 + 50 + 60.
   const total = order.items.reduce((a, i) => a + effUnitPrice(i) * i.qty, 0)
-  assert.equal(total, 170)
-  assert.equal(effUnitPrice({ price: 50, note: 'Emporté' }), 60)
+  assert.equal(total, 150) // Ridwane : pas d'Importé 60
+  assert.equal(effUnitPrice({ price: 50, note: 'Emporté' }), 50) // Ridwane : note sans effet prix
   assert.equal(effUnitPrice({ price: 50, note: null }), 50)
   assert.equal(OFFLINE_SEND_TIMEOUT_MS, 10_000)
 })

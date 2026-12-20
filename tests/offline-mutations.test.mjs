@@ -434,7 +434,8 @@ test('erreur de validation : l\u2019entrée est retirée (400)', async () => {
   fake.seedOrder({ id: 'o1', credit: false }) // pas une commande à crédit
   await enqueueKind(entry('close_order', 'val-1', { orderId: 'o1' }))
   const r = await flushGeneric(row => sendMutationOp(fake, row), { force: true })
-  assert.equal(r.sent, 1, 'flush compte la suppression comme envoyée (contrat outbox-generic)')
+  assert.equal(r.rejected, 1, 'flush compte le refus à part, signalé à l\'écran (20/12)')
+  assert.equal(r.sent, 0)
   assert.equal(r.remaining, 0)
   // Autre validation : déplacement vers une table déjà occupée.
   fake.seedOrder({ id: 'o2', tableCode: 'S2' })
@@ -465,13 +466,13 @@ test('overlay : statut / quantité (+ Emporté 60 MRU) / dépense / plat, sans d
   assert.equal(out.orders[0].status, 'pret')
   assert.equal(out.orders[0].st, 'Prêt')
   assert.equal(out.orders[0].items.find(i => i.id === 'i1').qty, 2)
-  assert.equal(out.orders[0].subtotal, 170, '2 Emporté à 60 + 1 expresso à 50')
+  assert.equal(out.orders[0].subtotal, 150, 'Ridwane : 2×50 + 50, note Emporté sans effet prix')
   // Appliquer deux fois les mêmes entrées ne change rien (idempotent).
   out = applyMutationOverlay(out.orders, out.expenses, out.menu, [
     { kind: 'status', client_ref: 'ov-1', payload: { orderId: 'o1', status: 'pret' } },
     { kind: 'item_qty', client_ref: 'ov-2', payload: { itemId: 'i1', qty: 2 } }
   ])
-  assert.equal(out.orders[0].subtotal, 170)
+  assert.equal(out.orders[0].subtotal, 150)
   // qty 0 = ligne retirée, sous-total 50 (reste l'expresso).
   out = applyMutationOverlay(out.orders, out.expenses, out.menu, [
     { kind: 'item_qty', client_ref: 'ov-3', payload: { itemId: 'i1', qty: 0 } }
@@ -513,7 +514,7 @@ test('overlay : statut / quantité (+ Emporté 60 MRU) / dépense / plat, sans d
   assert.deepEqual(untouched.menu, menu)
   // Helpers unitaires exportés.
   assert.equal(applyStatusOverlay(orders, { orderId: 'o1', status: 'servi' })[0].st, 'Servi')
-  assert.equal(applyItemQtyOverlay(orders, { itemId: 'i2', qty: 3 })[0].subtotal, 210)
+  assert.equal(applyItemQtyOverlay(orders, { itemId: 'i2', qty: 3 })[0].subtotal, 200)
   assert.equal(applyExpenseOverlay(expenses, { label: 'X', amount: 1 }, 'c1')[1].id, 'local-c1')
   assert.equal(applyDishSaveOverlay(menu, { id: 'd1', name: 'NSNS 2', description: '', category_slug: 'boissons', price: 55, image_url: '' })[0].price, 55)
 })

@@ -23,11 +23,17 @@ export default function VersionWatcher() {
         if (!res.ok) return
         const { buildId } = await res.json()
         if (!buildId) return
-        if (current.current === null) {
-          current.current = buildId
-          return
-        }
+        // Build de CETTE page (injecté au déploiement) : si le serveur a
+        // une autre version, la page vient d'un vieux cache -> recharge.
+        // Avant, on mémorisait la version serveur au premier contrôle :
+        // une vieille page en cache ne se rechargeait jamais (20/12).
+        const pageBuild = process.env.NEXT_PUBLIC_BUILD_ID || ''
+        if (current.current === null) current.current = pageBuild || buildId
         if (buildId !== current.current && !window.__dugoutDraft) {
+          try {
+            if (sessionStorage.getItem('rw-reloaded-for') === buildId) return
+            sessionStorage.setItem('rw-reloaded-for', buildId)
+          } catch {}
           window.location.reload()
         }
       } catch {

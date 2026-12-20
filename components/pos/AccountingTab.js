@@ -78,7 +78,7 @@ export default function AccountingTab() {
     // Food cost des ventes de la période (lignes vendues × coût fiche).
     let foodCost = 0
     let soldQty = 0
-    orders.filter(o => o.t >= since).forEach(o => o.items.forEach(i => {
+    orders.filter(o => o.status !== 'annule' && o.t >= since).forEach(o => o.items.forEach(i => {
       soldQty += i.qty
       foodCost += i.qty * (dishCost[i.menu_item_id] || 0)
     }))

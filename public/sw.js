@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-mwg-v5'
+const VERSION = 'ridwane-offline-v6'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
@@ -123,7 +123,7 @@ self.addEventListener('fetch', event => {
       (async () => {
         try {
           const preload = event.preloadResponse ? await event.preloadResponse : null
-          const fresh = preload || (await fetch(req))
+          const fresh = preload || (await fetch(req, { cache: 'no-store' }))
           const cache = await caches.open(VERSION)
           cache.put(req, fresh.clone()).catch(() => {})
           return fresh

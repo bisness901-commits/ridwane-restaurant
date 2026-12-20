@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import GlassNav from '@/components/GlassNav'
-import { CATEGORIES, M, OP_LABEL, ST_NEXT, TAKEAWAY_CHOICE_IDS, TAKEAWAY_PRICE, can, dt, effUnitPrice, formulaForDish, hm, hmDay, isTakeawayNote, ticketNo, tot, paid, rest } from '@/lib/config'
+import { CATEGORIES, M, OP_LABEL, ST_NEXT, TAKEAWAY_CHOICE_IDS, TAKEAWAY_ENABLED, TAKEAWAY_PRICE, can, dt, effUnitPrice, formulaForDish, hm, hmDay, isTakeawayNote, ticketNo, tot, paid, rest } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
@@ -12,6 +12,21 @@ import FormulaChoiceDialog from './FormulaChoiceDialog'
 import { reprintOrder } from './PrintStation'
 
 const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u) ? u : '')
+
+const currentPeriod = () => { const h = new Date().getUTCHours(); return h >= 16 || h < 2 ? 'soir' : 'matin' }
+/** Période Matin/Soir qui bascule seule à 16 h / 2 h si l'écran reste ouvert (20/12). */
+function useAutoPeriod() {
+  const [period, setPeriod] = useState(currentPeriod)
+  useEffect(() => {
+    let last = currentPeriod()
+    const id = setInterval(() => {
+      const now = currentPeriod()
+      if (now !== last) { last = now; setPeriod(now) }
+    }, 30000)
+    return () => clearInterval(id)
+  }, [])
+  return [period, setPeriod]
+}
 
 /** Paiements gardés en file hors-ligne (Eod, 05/12, phase 1) : ils
  *  partent seuls dès que le réseau revient, sans jamais se doubler
@@ -248,10 +263,7 @@ export default function OrdersTab() {
   // matin et soir séparés). Heures UTC (Nouakchott = GMT) :
   // le Primax est 1h en avance, getHours() local décalerait la coupure.
   // Par défaut, la période en cours selon l'heure.
-  const [period, setPeriod] = useState(() => {
-    const h = new Date().getUTCHours()
-    return h >= 16 || h < 2 ? 'soir' : 'matin'
-  })
+  const [period, setPeriod] = useAutoPeriod()
   void menu
 
   const canPay = can(staff?.role, 'o') // serveur, gérant, admin
@@ -419,10 +431,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
   // Équipes matin / soir (Eod, 26/11) : contrôlée par l'onglet Commandes
   // quand elle est dedans (periodProp), sinon son propre filtre ici
   // (onglet Liste paiement seul) — par défaut la période en cours.
-  const [periodSelf, setPeriodSelf] = useState(() => {
-    const h = new Date().getUTCHours()
-    return h >= 16 || h < 2 ? 'soir' : 'matin'
-  })
+  const [periodSelf, setPeriodSelf] = useAutoPeriod()
   const period = periodProp || periodSelf
   const setPeriod = onPeriodChange || setPeriodSelf
   const canPay = can(staff?.role, 'o') // serveur, gérant, admin
@@ -695,9 +704,9 @@ function QuickPayDialog({ line, onClose }) {
         {line.table} · {line.by} · <b className="gt">{M(amount)}</b>
         {takeaway && ' · Importé'}
       </p>
-      <button type="button" className={'btn mb-3 w-full ' + (takeaway ? 'on' : '')} onClick={() => setTakeaway(t => !t)} disabled={busy}>
+      {TAKEAWAY_ENABLED && <button type="button" className={'btn mb-3 w-full ' + (takeaway ? 'on' : '')} onClick={() => setTakeaway(t => !t)} disabled={busy}>
         {takeaway ? '✓ Importé (à emporter) · 60 MRU' : 'Importé (à emporter) · 60 MRU'}
-      </button>
+      </button>}
       <div className="grid grid-cols-2 gap-2">
         {['Espèces', 'Bankily', 'Masrvi', 'Sedad', 'Click'].map(m => (
           <button key={m} className="btn gold" onClick={() => pay(m)} disabled={busy}>

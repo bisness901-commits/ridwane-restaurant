@@ -11,7 +11,22 @@ export default function PwaRegister() {
   useEffect(() => {
     // Service worker (inutile en dev : le HMR serait masqué par le cache)
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
-      const register = () => navigator.serviceWorker.register('/sw.js').catch(() => {})
+      const register = () =>
+        navigator.serviceWorker
+          .register('/sw.js', { updateViaCache: 'none' })
+          .then(reg => {
+            reg.update().catch(() => {})
+            window.addEventListener('online', () => reg.update().catch(() => {}))
+          })
+          .catch(() => {})
+      // Nouveau service worker actif -> recharge une fois pour prendre
+      // la nouvelle version (sinon vieux cache piégé, 20/12).
+      let reloaded = false
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloaded || window.__dugoutDraft) return
+        reloaded = true
+        window.location.reload()
+      })
       if (document.readyState === 'complete') register()
       else window.addEventListener('load', register, { once: true })
     }

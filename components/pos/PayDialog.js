@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
-import { M, PAY_METHODS, TAKEAWAY_PRICE, isTakeawayNote, paid, rest } from '@/lib/config'
+import { M, PAY_METHODS, TAKEAWAY_ENABLED, TAKEAWAY_PRICE, isTakeawayNote, paid, rest } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { Dialog } from './OrdersTab'
@@ -259,14 +259,14 @@ export default function PayDialog({ order, onClose }) {
                         ) : (
                           <span className="text-center text-xs">1× sélectionné</span>
                         )}
-                        <button
+                        {TAKEAWAY_ENABLED && <button
                           type="button"
                           className={'btn sm w-full ' + (tw[i.id] ? 'on' : '')}
                           onClick={() => toggleTakeaway(i)}
                           aria-label={'Importé pour ' + i.name}
                         >
                           Importé
-                        </button>
+                        </button>}
                       </div>
                       <span className="whitespace-nowrap text-right text-sm font-bold">{M(q * effPrice(i))}</span>
                     </>

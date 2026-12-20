@@ -167,9 +167,8 @@ export default function PosProvider({ staff, children }) {
       setPendingPayments(all.filter(e => e.kind === 'payment'))
       setPendingMutations(all.filter(e => MUTATION_KINDS.includes(e.kind)))
     } catch {
-      setPendingOrders([])
-      setPendingPayments([])
-      setPendingMutations([])
+      // Erreur transitoire IndexedDB : on GARDE l'affichage actuel,
+      // sinon les commandes hors-ligne disparaissent de l'écran (20/12).
     }
   }, [])
 
@@ -244,7 +243,7 @@ export default function PosProvider({ staff, children }) {
     const since = new Date(Date.now() - 30 * 864e5).toISOString()
     let o
     try {
-      o = await sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(500)
+      o = await sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(2000)
     } catch (e) {
       o = { error: e, data: null }
     }
@@ -285,7 +284,7 @@ export default function PosProvider({ staff, children }) {
     let res
     try {
       res = await Promise.all([
-        sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(500),
+        sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(2000),
         sb.from('menu_items').select('*').order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
         isAdmin
@@ -389,7 +388,7 @@ export default function PosProvider({ staff, children }) {
       saveSnapshot('serveuses', sv.data)
     } else {
       const snap = await loadSnapshot('serveuses')
-      if (snap?.data) setServeuses(sv.data)
+      if (snap?.data) setServeuses(snap.data)
     }
     if (!ls?.error && Array.isArray(ls?.data)) {
       setLowStock(ls.data)
@@ -615,6 +614,7 @@ export default function PosProvider({ staff, children }) {
     const stop = startAutoSyncGeneric(sendOfflineOp, async r => {
       await refreshPending()
       if (r.sent) loadOrders()
+      if (r.rejected) toast(r.rejected + ' opération(s) refusée(s) par le serveur à la synchro : vérifiez Commandes et Liste paiement.', 'error')
     })
     refreshPending()
     const id = setInterval(refreshPending, 5000)
@@ -628,7 +628,10 @@ export default function PosProvider({ staff, children }) {
   const retryPending = useCallback(async () => {
     const r = await flushGeneric(sendOfflineOp, { force: true })
     await refreshPending()
-    if (r.sent) {
+    if (r.rejected) {
+      loadOrders()
+      toast(r.rejected + ' opération(s) refusée(s) par le serveur : vérifiez Commandes et Liste paiement.', 'error')
+    } else if (r.sent) {
       loadOrders()
       toast(r.sent + ' opération(s) envoyée(s)')
     } else if (r.failed) {
@@ -674,6 +677,9 @@ export default function PosProvider({ staff, children }) {
       toast('La demande n’a pas abouti : vérifiez dans la liste si elle est passée, puis réessayez si besoin.', 'error')
       return { ok: false, queued: false }
     }
+    // Affichage immédiat dans Commandes / Liste paiement, sans attendre
+    // la relecture IndexedDB (Eod, 20/12 : hors-ligne, ça n'apparaissait pas).
+    setPendingOrders(prev => (prev.some(e => e.client_ref === clientRef) ? prev : [...prev, entry]))
     await refreshPending()
     const willPrint = isAutoPrintOn()
     // Le ticket local porte le nom de la serveuse ATTRIBUÉE (quand

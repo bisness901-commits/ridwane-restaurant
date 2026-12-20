@@ -73,7 +73,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     let alive = true
     ;(async () => {
       const [m, tb, cr] = await Promise.all([
-        sb.from('menu_items').select('id,name,description,price,category_slug,image_url,sort_order').order('sort_order'),
+        sb.from('menu_items').select('id,name,description,price,category_slug,image_url,sort_order,is_available').eq('is_available', true).order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
         sb.from('categories').select('slug,label,icon_url,sort_order'),
       ])

@@ -42,13 +42,13 @@ export default function StatsTab() {
     // en cash, donc elles sortent du tiroir (Eod, 29/11).
     const cashGross = pays.filter(p => p.op === 'Espèces').reduce((a, p) => a + p.amt, 0)
     const cash = cashGross - totalExp
-    const due = orders.reduce((a, o) => a + rest(o), 0)
+    const due = orders.filter(o => o.status !== 'annule').reduce((a, o) => a + rest(o), 0)
     const today = new Date().toDateString()
     const todayCount = orders.filter(o => new Date(o.t).toDateString() === today).length
     const closedCount = orders.filter(o => o.closed).length
 
     const agg = {}
-    orders.forEach(o => o.items.forEach(i => {
+    orders.filter(o => o.status !== 'annule').forEach(o => o.items.forEach(i => {
       const a = agg[i.name] || (agg[i.name] = { q: 0, r: 0 })
       a.q += i.qty
       a.r += i.qty * i.price
@@ -125,7 +125,7 @@ export default function StatsTab() {
       label: m,
       total: ps.filter(p => p.op === m).reduce((a, p) => a + p.amt, 0)
     }))
-    const periodOrders = orders.filter(o => inPeriod(o.t))
+    const periodOrders = orders.filter(o => o.status !== 'annule' && inPeriod(o.t))
     const orderCount = periodOrders.length
     const openCount = periodOrders.filter(o => !o.closed).length
     const dayLabel = dayUTC
