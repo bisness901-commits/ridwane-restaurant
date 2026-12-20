@@ -134,7 +134,7 @@ export default function PosApp({ onBackToMenu }) {
               {staff?.role !== 'serveur' && <SyncBadge pendingCount={pendingCount} offlineSince={offlineSince} />}
             </span>
           </div>
-      <main className="w-full p-3 sm:p-5">
+      <main className="w-full px-3 pb-3 pt-1 sm:px-5 sm:pb-5 sm:pt-2">
         {/* Alerte stock cuisine (SQL 21) : un article sous son seuil
             s'affiche en rouge en haut, sur TOUS les profils. « Voir le
             stock » n'apparaît que pour ceux qui ont l'onglet Stock Cuisine

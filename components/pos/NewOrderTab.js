@@ -474,8 +474,8 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             défiler ; le bouton Table était au-dessus et poussait les
             Menus hors de l'écran. */}
         <div className="min-w-0 space-y-4">
-          <section className="card min-w-0 p-4">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+          <section className="card min-w-0 px-4 pb-4 pt-2">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
               <h2 className="serif flex-1 text-xl font-bold">1. Menu</h2>
             <button type="button" className={'btn sm ' + (stockOn ? 'on' : '')} onClick={toggleStock} title="Activer / désactiver la dépendance du stock : quand c'est OFF, la rupture et le plafond ne bloquent plus les commandes">
               Stock : {stockOn ? 'ON' : 'OFF'}
@@ -486,7 +486,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             // l'image, on voit tous les plats de la rubrique, on choisit,
             // puis on revient ici pour une autre rubrique avant de lancer.
             <div>
-              <span className="chip">♛ NOTRE MENU</span><h3 className="serif mb-1 mt-2 text-3xl font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-3 text-sm">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
+              <span className="chip">♛ NOTRE MENU</span><h3 className="serif mb-0 mt-1 text-3xl font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-2 text-sm">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
               <div className="rw-rubriques">
                 {catCards.map(c => (
                   <button
