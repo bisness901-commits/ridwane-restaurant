@@ -315,7 +315,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   return (
     <div className="rw-client min-h-dvh">
       <header className="bar sticky top-0 z-20" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           {/* Logo bouton (Eod, 20/12) : ici aussi, le logo ramène au
               choix du côté administrateur / serveur. */}
           <a href="/login" className="rw-client-logo flex items-center gap-3" aria-label="Logo Ridwane — choix administrateur / serveur" title="Choix administrateur / serveur">
@@ -341,7 +341,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl p-3 pb-32 sm:p-5 lg:pb-5">
+      <main className="relative z-10 mx-auto max-w-7xl p-3 pb-32 sm:p-5 lg:pb-5">
         <span id="menu" />
 
         {!code && (
@@ -378,7 +378,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                       className="card rise flex flex-col overflow-hidden text-left"
                       onClick={() => setCat(c.id)}
                     >
-                      <div className="relative flex h-28 items-center justify-center text-4xl sm:h-36" style={{ background: 'rgba(20,5,9,.4)' }}>
+                      <div className="relative flex h-32 items-center justify-center text-4xl sm:h-44" style={{ background: 'rgba(20,5,9,.4)' }}>
                         {c.img ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={safeImg(c.img)} alt={c.label} loading="lazy" className="h-full w-full object-cover" />
@@ -418,7 +418,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                   return (
                   <article key={m.id} className="card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
                     <div
-                      className="relative flex h-28 items-center justify-center text-4xl sm:h-36"
+                      className="relative flex h-32 items-center justify-center text-4xl sm:h-44"
                       style={{ background: 'rgba(20,5,9,.4)', ...(CLIENT_ORDERING ? { cursor: 'pointer' } : null) }}
                       // Comme sur le POS : taper la photo ajoute +1 (2e tap = 2).
                       onClick={CLIENT_ORDERING ? () => addToCart(m) : undefined}
@@ -492,7 +492,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           <aside
             id="cart-anchor"
             className={
-              'space-y-3 ' +
+              'rw-client-aside space-y-3 ' +
               (cartOpen
                 ? 'fixed inset-x-0 bottom-0 z-40 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:static lg:max-h-none lg:overflow-visible lg:rounded-none lg:p-0 lg:shadow-none'
                 : 'hidden lg:block')
