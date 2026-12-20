@@ -1153,3 +1153,12 @@ html{font-size:17px}
   html[data-theme="dark"] .rw-drawer-user small{color:#b7a97e}
   html[data-theme="dark"] .rw-drawer-lock{background:#0f3520;color:#f2ead2}
 }
+
+/* Haut téléphone allégé (Eod, 20/12, capture entourée) : cloche,
+   panier et logo Ridwane répété enlevés en haut téléphone ; juste
+   le bouton activer sombre reste, en haut à droite au fond.
+   Ordinateur inchangé. */
+@media(max-width:767px){
+  .rw-pos .rw-top .rw-topbtn,.rw-pos .rw-top .rw-hello{display:none!important}
+  .rw-pos .rw-top .rw-themebtn{margin-left:auto}
+}
