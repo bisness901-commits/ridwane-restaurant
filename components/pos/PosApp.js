@@ -111,6 +111,10 @@ export default function PosApp({ onBackToMenu }) {
         </aside>
         <div className="rw-main">
           <div className="rw-top">
+            {/* Hamburger téléphone (Eod, 20/12) : comme la photo modèle,
+                ouvre le panneau latéral des sections, comme sur
+                l'ordinateur. Caché sur grand écran. */}
+            <button type="button" className="rw-burger" onClick={() => setMoreOpen(true)} aria-label="Ouvrir le menu des sections" aria-expanded={moreOpen}>☰</button>
             <span className="rw-loc">📍 Nouakchott, Mauritanie</span>
             <label className="rw-search">
               <span aria-hidden="true">⌕</span>
@@ -264,25 +268,41 @@ export default function PosApp({ onBackToMenu }) {
           <Icon name="fork" size={21} /><span>Plus</span>
         </button>
       </nav>
-      {moreOpen && (
-        <div className="rw-more" role="dialog" aria-label="Toutes les sections" onClick={() => setMoreOpen(false)}>
-          <div className="rw-more-sheet" onClick={e => e.stopPropagation()}>
-            <div className="rw-more-head"><b>Toutes les sections</b><button type="button" aria-label="Retour" onClick={() => setMoreOpen(false)}>← Retour</button></div>
-            <div className="rw-more-grid">
-              {visibleTabs.map(t => (
-                <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => { setTab(t.key); setMoreOpen(false); window.scrollTo({ top: 0 }) }}>
-                  <Icon name={ICONS[t.key]} size={22} />
-                  <span>{t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}</span>
-                  {tabCount(t.key) > 0 && <span className="rw-badge">{tabCount(t.key)}</span>}
-                </button>
-              ))}
-              <button type="button" onClick={logout} disabled={busy}>
-                <Icon name="lock" size={22} /><span>Verrouiller</span>
-              </button>
-            </div>
+      {/* Panneau latéral téléphone (Eod, 20/12) : la grille « Toutes
+          les sections » n'était pas jolie — remplacée par un seul
+          panneau qui glisse depuis la gauche, comme la barre de
+          l'ordinateur : logo, liste verticale icônes + libellés,
+          actif en vert doux, Verrouiller en bas. */}
+      <div className={`rw-drawer-wrap${moreOpen ? ' open' : ''}`} aria-hidden={!moreOpen}>
+        <div className="rw-drawer-back" onClick={() => setMoreOpen(false)} />
+        <aside className="rw-drawer" role="dialog" aria-label="Menu des sections">
+          <div className="rw-drawer-head">
+            <button type="button" className="rw-drawer-logo" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse">
+              <img src="/brand/logo.jpg" alt="" width={46} height={46} />
+              <span><b>Ridwane</b><small>RESTAURANT</small></span>
+            </button>
+            <button type="button" className="rw-drawer-close" aria-label="Retour" onClick={() => setMoreOpen(false)}>← Retour</button>
           </div>
-        </div>
-      )}
+          <nav className="rw-drawer-nav" aria-label="Sections">
+            {visibleTabs.map(t => (
+              <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => { setTab(t.key); setMoreOpen(false); window.scrollTo({ top: 0 }) }}>
+                <Icon name={ICONS[t.key]} size={21} />
+                <span>{t.key === 'kds' ? 'Écran Cuisine' : t.key === 'menu' ? 'Menu' : t.label}</span>
+                {tabCount(t.key) > 0 && <span className="rw-count">{tabCount(t.key)}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="rw-drawer-foot">
+            <div className="rw-drawer-user">
+              <b>{ROLE_LABEL[staff?.role] || 'Équipe'}</b>
+              <small>{staff?.full_name || BRAND.n}</small>
+            </div>
+            <button type="button" className="rw-drawer-lock" onClick={logout} disabled={busy}>
+              <Icon name="lock" size={20} /><span>Verrouiller</span>
+            </button>
+          </div>
+        </aside>
+      </div>
 
       {/* Assistant de la caisse : petit bouton flottant, on lui écrit ce
           qu'il doit remplir (inventaire, produits…), et on vérifie juste

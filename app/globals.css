@@ -1106,3 +1106,50 @@ html{font-size:17px}
   html[data-theme="dark"] .rw-phone-search input{color:#f2ead2}
   html[data-theme="dark"] .rw-client .rw-cat-round,html[data-theme="dark"] .rw-pos .rw-rubrique{background:transparent!important;color:#f2ead2}
 }
+
+/* Hamburger + panneau latéral téléphone (Eod, 20/12) : bouton ☰
+   comme la photo modèle, un seul panneau qui glisse depuis la
+   gauche comme la barre de l'ordinateur, liste verticale icônes +
+   libellés, actif en vert doux. La grille est enlevée. */
+.rw-burger{display:none}
+.rw-drawer-wrap{display:none}
+@media(max-width:767px){
+  .rw-burger{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border:0;border-radius:50%;background:#fff;color:#0b4d33;font-size:1.35rem;line-height:1;cursor:pointer;box-shadow:0 6px 18px rgba(18,53,36,.1)}
+  .rw-burger:active{transform:scale(.95)}
+  .rw-drawer-wrap{display:block;position:fixed;inset:0;z-index:60;pointer-events:none}
+  .rw-drawer-back{position:absolute;inset:0;background:rgba(10,36,23,.45);opacity:0;transition:opacity .25s ease}
+  .rw-drawer{position:absolute;top:0;bottom:0;left:0;width:min(300px,84vw);display:flex;flex-direction:column;gap:.4rem;padding:1rem .9rem calc(1rem + env(safe-area-inset-bottom));background:#ffffff;border-radius:0 1.6rem 1.6rem 0;box-shadow:24px 0 50px rgba(10,36,23,.25);transform:translateX(-105%);transition:transform .28s ease;overflow-y:auto}
+  .rw-drawer-wrap.open{pointer-events:auto}
+  .rw-drawer-wrap.open .rw-drawer-back{opacity:1}
+  .rw-drawer-wrap.open .rw-drawer{transform:translateX(0)}
+  .rw-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding-bottom:.7rem;margin-bottom:.3rem;border-bottom:1px solid #e7f0e9}
+  .rw-drawer-logo{display:flex;align-items:center;gap:.6rem;border:0;background:none;padding:0;cursor:pointer;text-align:left;color:#0b4d33}
+  .rw-drawer-logo img{width:46px;height:46px;border-radius:50%;object-fit:cover}
+  .rw-drawer-logo b{display:block;font-size:1.15rem;line-height:1.1}
+  .rw-drawer-logo small{display:block;color:#8a6d1f;font-size:.62rem;font-weight:700;letter-spacing:.14em}
+  .rw-drawer-close{border:0;background:#eef6f0;color:#0b4d33;font-weight:800;font-size:.85rem;border-radius:999px;padding:.55rem .85rem;cursor:pointer;white-space:nowrap}
+  .rw-drawer-nav{display:flex;flex-direction:column;gap:.2rem;flex:1}
+  .rw-drawer-nav button{position:relative;display:flex;align-items:center;gap:.75rem;min-height:50px;padding:.6rem .85rem;border:0;border-radius:.95rem;background:transparent;color:#2c5c43;font-weight:650;font-size:1rem;text-align:left;cursor:pointer}
+  .rw-drawer-nav button svg{flex:0 0 auto}
+  .rw-drawer-nav button:active{background:#eef6f0}
+  .rw-drawer-nav button.on{background:#dcefe2;color:#0b4d33;font-weight:800}
+  .rw-drawer-nav button.on::after{content:'';margin-left:auto;width:7px;height:7px;border-radius:50%;background:#d9b43f}
+  .rw-drawer-nav .rw-count{margin-left:auto;background:#f0e3bd;color:#0b4d33;border-radius:999px;padding:.05rem .5rem;font-size:.74rem;font-weight:800}
+  .rw-drawer-nav button.on .rw-count{margin-left:0;background:#e8c552}
+  .rw-drawer-foot{border-top:1px solid #e7f0e9;padding-top:.8rem;display:flex;flex-direction:column;gap:.6rem}
+  .rw-drawer-user b{display:block;color:#0b4d33}
+  .rw-drawer-user small{color:#75806f}
+  .rw-drawer-lock{display:flex;align-items:center;gap:.75rem;min-height:50px;padding:.6rem .85rem;border:0;border-radius:.95rem;background:#eef6f0;color:#0b4d33;font-weight:750;font-size:1rem;cursor:pointer;text-align:left}
+  html[data-theme="dark"] .rw-burger{background:#0a2a1a;color:#e8c552;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+  html[data-theme="dark"] .rw-drawer{background:#04120b;box-shadow:24px 0 50px rgba(0,0,0,.6)}
+  html[data-theme="dark"] .rw-drawer-head,html[data-theme="dark"] .rw-drawer-foot{border-color:rgba(232,197,82,.22)}
+  html[data-theme="dark"] .rw-drawer-logo,html[data-theme="dark"] .rw-drawer-user b{color:#f2ead2}
+  html[data-theme="dark"] .rw-drawer-logo small{color:#e8c552}
+  html[data-theme="dark"] .rw-drawer-close{background:#0f3520;color:#e8c552}
+  html[data-theme="dark"] .rw-drawer-nav button{color:#cbbd8f}
+  html[data-theme="dark"] .rw-drawer-nav button:active{background:#0f3520}
+  html[data-theme="dark"] .rw-drawer-nav button.on{background:linear-gradient(135deg,#a8d8be,#7ec0a0);color:#0a2417}
+  html[data-theme="dark"] .rw-drawer-nav .rw-count{background:rgba(232,197,82,.25);color:#f0d27a}
+  html[data-theme="dark"] .rw-drawer-user small{color:#b7a97e}
+  html[data-theme="dark"] .rw-drawer-lock{background:#0f3520;color:#f2ead2}
+}
