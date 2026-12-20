@@ -979,3 +979,6 @@ html[data-theme="dark"] .rw-pos .inp:focus,html[data-theme="dark"] .rw-client .i
   .rw-client-aside{margin-top:2.5rem}
   .rw-client-aside .card{padding:1.1rem}
 }
+
+/* Écritures un peu plus grandes (Eod, 20/12), sans casser la mise en page : photos rubriques en vh, menu sans défilement gardé. */
+html{font-size:17px}

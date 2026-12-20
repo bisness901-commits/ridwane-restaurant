@@ -14,7 +14,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
   const [email, setEmail] = useState(initial)
   const [password, setPassword] = useState('')
   const [mode, setMode] = useState('pin') // 'pin' = profil + code · 'email' = compte personnel
-  const [profile, setProfile] = useState('serveur')
+  const [profile, setProfile] = useState('serveuse1')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
