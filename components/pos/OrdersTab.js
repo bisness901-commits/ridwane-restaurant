@@ -909,8 +909,8 @@ function AddItemsDialog({ order, onClose, onAdd }) {
               {order.table} · déjà commandé : {M(order.subtotal)}
             </p>
           </div>
-          <button className="btn sm" onClick={onClose} aria-label="Fermer">
-            ✕
+          <button className="btn sm" onClick={onClose} aria-label="Retour">
+            ← Retour
           </button>
         </div>
         <div className="mb-3 max-h-24 overflow-y-auto">
@@ -1134,8 +1134,8 @@ export function Dialog({ title, children, onClose, wide }) {
       <div className={'card pop max-h-[92dvh] w-full overflow-y-auto p-4 ' + (wide ? 'max-w-3xl' : 'max-w-sm')}>
         <div className="mb-3 flex items-start justify-between gap-2">
           <h3 className="serif text-lg font-bold">{title}</h3>
-          <button className="btn sm" onClick={onClose} aria-label="Fermer">
-            ✕
+          <button className="btn sm" onClick={onClose} aria-label="Retour">
+            ← Retour
           </button>
         </div>
         {children}

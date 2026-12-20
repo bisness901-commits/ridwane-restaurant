@@ -39,8 +39,11 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
       <body>
+        {/* Thème clair/sombre gardé sur l'appareil : posé avant
+            l'affichage pour éviter un flash au rechargement. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('ridwane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}" }} />
         {children}
         <Toaster />
         <PwaRegister />

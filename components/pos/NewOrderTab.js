@@ -532,7 +532,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
         {/* Grande fenêtre de la rubrique (Eod, 26/11) : comme la fenêtre
             « Pause café », mais en grand — les plats de la rubrique au
             milieu de l'écran, cartes en grand format. Même chose pour
-            Café, Thé, Boissons, Jus, Manger et Chicha. Fermer (✕) revient
+            Café, Thé, Boissons, Jus, Manger et Chicha. Retour (←) revient
             aux rubriques. */}
         {!q.trim() && cat !== '' && (
           <Dialog title={cats.find(c => c.slug === cat)?.label || cat} onClose={() => setCat('')} wide>

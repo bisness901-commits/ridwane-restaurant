@@ -917,3 +917,48 @@ body{overflow-x:clip}
 /* Fond blanc pur « blanc eau » bien visible (Eod, 20/12) : blanc pur
    dominant partout, reflets eau à peine verts/bleutés, aucun crème. */
 .rw-pos,.rw-client{background:radial-gradient(900px 520px at 12% -8%,rgba(190,228,220,.22),transparent 60%),radial-gradient(820px 520px at 96% 0%,rgba(200,232,240,.2),transparent 58%),linear-gradient(160deg,#ffffff,#ffffff 60%,#fbfefd)}
+
+/* ===== Mode sombre (Eod, 20/12) — réversible =====
+   Bouton 🌙 Sombre / ☀️ Clair dans la barre du haut (POS + client QR),
+   choix gardé sur l'appareil (localStorage ridwane-theme, data-theme
+   sur <html>). Liquid glass vert foncé, contours lumineux gardés.
+   Téléphone et Primax concernés (mêmes classes). */
+.rw-themebtn{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.5rem .8rem;border-radius:999px;background:rgba(255,255,255,.9);border:2px solid rgba(255,255,255,.95);box-shadow:0 0 0 1.5px rgba(94,168,128,.62),0 10px 22px rgba(74,110,86,.1),inset 0 1px 0 #fff;color:#123524;font-weight:700;font-size:.85rem;cursor:pointer;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.rw-themebtn:active{transform:scale(.97)}
+@media(max-width:560px){.rw-themelabel{display:none}.rw-themebtn{padding:.5rem .65rem}}
+html[data-theme="dark"]{--bg:#0a1f16;--ink:#eaf5ec;--mut:#a9c4b2;--gold:#e8c552;--edge:rgba(190,228,205,.16);color-scheme:dark;background:#0a1f16}
+html[data-theme="dark"] body{color:#eaf5ec}
+html[data-theme="dark"] .rw-pos,html[data-theme="dark"] .rw-client{background:radial-gradient(900px 520px at 12% -8%,rgba(46,125,88,.5),transparent 60%),radial-gradient(820px 520px at 96% 0%,rgba(217,180,63,.16),transparent 58%),radial-gradient(760px 620px at 55% 112%,rgba(27,94,63,.55),transparent 62%),linear-gradient(160deg,#0d2b1d,#0a1f16 60%,#07170f);color:#eaf5ec}
+html[data-theme="dark"] .rw-pos .card,html[data-theme="dark"] .rw-client .card,html[data-theme="dark"] .rw-cart,html[data-theme="dark"] .rw-rubrique,html[data-theme="dark"] .rw-banner,html[data-theme="dark"] .rw-more-sheet{background:rgba(18,52,36,.55)!important;border:2px solid rgba(190,228,205,.35)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.35),0 18px 38px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.08)!important;color:#eaf5ec;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+html[data-theme="dark"] .rw-side{background:rgba(13,43,29,.72)!important;border-right:2px solid rgba(190,228,205,.3)!important;box-shadow:1.5px 0 0 rgba(126,192,160,.35),16px 0 36px rgba(0,0,0,.4),inset -1px 0 0 rgba(255,255,255,.12)!important}
+html[data-theme="dark"] .rw-top,html[data-theme="dark"] .rw-client .bar{background:rgba(13,43,29,.66)!important;border-bottom:2px solid rgba(190,228,205,.3)!important;box-shadow:0 1.5px 0 rgba(126,192,160,.35),0 14px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.15)!important;color:#eaf5ec;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+html[data-theme="dark"] .rw-bottomnav{background:rgba(13,43,29,.78)!important;border:2px solid rgba(190,228,205,.35)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.35),0 20px 42px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2)!important;color:#eaf5ec}
+html[data-theme="dark"] .rw-logo,html[data-theme="dark"] .rw-top,html[data-theme="dark"] .rw-hello b{color:#eaf5ec}
+html[data-theme="dark"] .rw-logo small,html[data-theme="dark"] .rw-user small{color:#e8c552}
+html[data-theme="dark"] .rw-nav button{color:#cfe8d8}
+html[data-theme="dark"] .rw-nav button:hover{background:rgba(46,125,88,.4);border-color:rgba(190,228,205,.4);box-shadow:0 0 0 1px rgba(126,192,160,.4),inset 0 1px 0 rgba(255,255,255,.15)}
+html[data-theme="dark"] .rw-nav button.on{background:linear-gradient(135deg,rgba(126,192,160,.95),rgba(74,168,120,.95));color:#0a2417;border-color:rgba(255,255,255,.6);box-shadow:0 0 0 1px rgba(126,192,160,.6),0 10px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.6)}
+html[data-theme="dark"] .rw-nav .rw-count{background:rgba(232,197,82,.25);color:#f0d27a}
+html[data-theme="dark"] .rw-user,html[data-theme="dark"] .rw-premium{background:rgba(27,94,63,.6)!important;color:#eaf5ec!important;border:2px solid rgba(190,228,205,.35)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.35),inset 0 1px 0 rgba(255,255,255,.2)!important}
+html[data-theme="dark"] .rw-pos .mut,html[data-theme="dark"] .rw-client .mut{color:#a9c4b2}
+html[data-theme="dark"] .rw-pos .gt,html[data-theme="dark"] .rw-client .gt{color:#f0d27a}
+html[data-theme="dark"] .rw-rubrique .rw-rub-label{color:#eaf5ec}
+html[data-theme="dark"] .rw-banner h2{color:#eaf5ec}
+html[data-theme="dark"] .rw-banner p{color:#a9c4b2}
+html[data-theme="dark"] .rw-pos .btn,html[data-theme="dark"] .rw-client .btn,html[data-theme="dark"] .rw-search,html[data-theme="dark"] .rw-topbtn,html[data-theme="dark"] .rw-themebtn,html[data-theme="dark"] .rw-pos .inp,html[data-theme="dark"] .rw-client .inp,html[data-theme="dark"] .rw-pos .chip,html[data-theme="dark"] .rw-client .chip,html[data-theme="dark"] .rw-pos .row,html[data-theme="dark"] .rw-client .row{background:rgba(24,66,45,.6);border:2px solid rgba(190,228,205,.35)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.35),0 10px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)!important;color:#eaf5ec;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+html[data-theme="dark"] .rw-pos .btn:hover,html[data-theme="dark"] .rw-client .btn:hover,html[data-theme="dark"] .rw-topbtn:hover,html[data-theme="dark"] .rw-themebtn:hover{background:rgba(38,96,64,.7)}
+html[data-theme="dark"] .rw-pos .btn.on,html[data-theme="dark"] .rw-pos .btn.gold,html[data-theme="dark"] .rw-client .btn.on,html[data-theme="dark"] .rw-client .btn.gold,html[data-theme="dark"] .rw-confirm,html[data-theme="dark"] .rw-cartbtn-ic,html[data-theme="dark"] .rw-more-grid button.on{background:linear-gradient(135deg,#a8d8be,#7ec0a0)!important;color:#0a2417!important;border-color:rgba(255,255,255,.7)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.6),0 12px 26px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.8)!important}
+html[data-theme="dark"] .rw-search input{background:transparent;color:#eaf5ec}
+html[data-theme="dark"] .rw-search input::placeholder,html[data-theme="dark"] .rw-pos .inp::placeholder,html[data-theme="dark"] .rw-client .inp::placeholder{color:#8fb39c}
+html[data-theme="dark"] .rw-pos .inp option,html[data-theme="dark"] .rw-client .inp option{background:#0d2b1d;color:#eaf5ec}
+html[data-theme="dark"] .rw-badge{background:#e8c552!important;color:#0a2417!important}
+html[data-theme="dark"] .rw-qty{background:rgba(38,96,64,.65);border-color:rgba(190,228,205,.4);box-shadow:0 0 0 1px rgba(126,192,160,.4),inset 0 1px 0 rgba(255,255,255,.15);color:#eaf5ec}
+html[data-theme="dark"] .rw-qty button{box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2);color:#eaf5ec}
+html[data-theme="dark"] .rw-qty button.plus{background:#7ec0a0;color:#0a2417}
+html[data-theme="dark"] .rw-more-grid button{background:rgba(24,66,45,.6);border:2px solid rgba(190,228,205,.35)!important;box-shadow:0 0 0 1.5px rgba(126,192,160,.35),0 10px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)!important;color:#eaf5ec}
+html[data-theme="dark"] .rw-cart-line img,html[data-theme="dark"] .rw-logo img,html[data-theme="dark"] .rw-hello img{box-shadow:0 0 0 2px rgba(190,228,205,.5),0 0 0 3.5px rgba(126,192,160,.5),0 6px 14px rgba(0,0,0,.45)!important}
+html[data-theme="dark"] .rw-pos .inp:focus,html[data-theme="dark"] .rw-client .inp:focus,html[data-theme="dark"] .rw-search:focus-within{border-color:rgba(190,228,205,.7)!important;box-shadow:0 0 0 2px rgba(126,192,160,.6),0 10px 24px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2)!important}
+@media print{
+  html[data-theme="dark"] .rw-pos,html[data-theme="dark"] .rw-client{background:#fff!important;color:#000}
+  html[data-theme="dark"] .rw-pos .card,html[data-theme="dark"] .rw-client .card,html[data-theme="dark"] .rw-cart{background:#fff!important;color:#000;box-shadow:none!important}
+}

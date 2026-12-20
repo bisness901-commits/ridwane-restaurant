@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Icon from '@/components/Icon'
+import ThemeToggle from '@/components/ThemeToggle'
 import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
@@ -114,6 +115,7 @@ export default function PosApp({ onBackToMenu }) {
               <span aria-hidden="true">⌕</span>
               <input value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
             </label>
+            <ThemeToggle />
             <button type="button" className="rw-topbtn" onClick={() => setTab('orders')} aria-label="Notifications — commandes en cours">
               🔔{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
             </button>
@@ -264,7 +266,7 @@ export default function PosApp({ onBackToMenu }) {
       {moreOpen && (
         <div className="rw-more" role="dialog" aria-label="Toutes les sections" onClick={() => setMoreOpen(false)}>
           <div className="rw-more-sheet" onClick={e => e.stopPropagation()}>
-            <div className="rw-more-head"><b>Toutes les sections</b><button type="button" aria-label="Fermer" onClick={() => setMoreOpen(false)}>✕</button></div>
+            <div className="rw-more-head"><b>Toutes les sections</b><button type="button" aria-label="Retour" onClick={() => setMoreOpen(false)}>← Retour</button></div>
             <div className="rw-more-grid">
               {visibleTabs.map(t => (
                 <button key={t.key} type="button" className={tab === t.key ? 'on' : ''} onClick={() => { setTab(t.key); setMoreOpen(false); window.scrollTo({ top: 0 }) }}>

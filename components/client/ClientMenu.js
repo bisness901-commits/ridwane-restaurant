@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
+import ThemeToggle from '@/components/ThemeToggle'
 import { BRAND, CATEGORIES, CLIENT_ORDERING, M, ST_LABEL } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
@@ -330,6 +331,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle />
             <button className="btn on" onClick={() => setPicker(true)} title="Changer de table">
               <Icon name="table" size={14} /> {tableLabel} ▾
             </button>
@@ -497,7 +499,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           >
             <div className="flex items-center justify-between lg:hidden">
               <b className="serif gt">Ma commande</b>
-              <button type="button" className="btn sm" onClick={() => setCartOpen(false)} aria-label="Fermer le panier">✕ Fermer</button>
+              <button type="button" className="btn sm" onClick={() => setCartOpen(false)} aria-label="Retour">← Retour</button>
             </div>
             {order && (
               <div className="card gb space-y-1 p-3 text-sm">
@@ -692,8 +694,8 @@ function TablePicker({ tables, current, qrCode, onPick, onClose }) {
             <p className="mut text-xs">Choisissez le numéro inscrit sur votre table.</p>
           </div>
           {onClose && (
-            <button className="btn sm" onClick={onClose} aria-label="Fermer">
-              ✕
+            <button className="btn sm" onClick={onClose} aria-label="Retour">
+              ← Retour
             </button>
           )}
         </div>
