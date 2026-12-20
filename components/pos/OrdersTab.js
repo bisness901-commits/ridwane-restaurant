@@ -380,11 +380,11 @@ export default function OrdersTab() {
                   <Icon name="plus" size={14} /> Ajouter des produits
                 </button>
               )}
-              {(isAdmin || staff?.role === 'gerant') && !o.pendingCode && (
+              {(isAdmin || staff?.role === 'gerant') && (
                 <button
                   className="btn red w-full"
                   onClick={() => {
-                    if (confirm('Supprimer définitivement la commande ' + ticketNo(o) + ' ?')) removeOrder(o.id)
+                    if (confirm('Supprimer définitivement la commande ' + (o.pendingCode || ticketNo(o)) + ' ?')) removeOrder(o.id)
                   }}
                 >
                   <Icon name="trash" size={13} /> Supprimer
@@ -528,7 +528,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
               commande. « Tout effacer » (tout supprimer d'un coup) reste
               retiré : Eod ne veut pas un seul bouton pour tout supprimer.
             */}
-            {(isAdmin || staff?.role === 'gerant') && !String(l.itemId).startsWith('local-') && (
+            {(isAdmin || staff?.role === 'gerant') && (
               <button
                 className="btn red sm shrink-0"
                 aria-label={'Annuler 1 ' + l.name + ' ' + l.table}
@@ -583,7 +583,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                         <span className="text-sm font-bold">
                           {oCode} · {oTable} · {M(oTotal)}{olines[0].pendingLocal ? ' · hors-ligne' : ''}
                         </span>
-                        {(isAdmin || staff?.role === 'gerant') && !olines[0].pendingCode && (
+                        {(isAdmin || staff?.role === 'gerant') && (
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {
@@ -613,7 +613,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                         <span className="text-sm font-bold">
                           {oCode} · {oTable} · {M(oTotal)}{olines[0].pendingLocal ? ' · hors-ligne' : ''}
                         </span>
-                        {(isAdmin || staff?.role === 'gerant') && !olines[0].pendingCode && (
+                        {(isAdmin || staff?.role === 'gerant') && (
                           <button
                             className="btn red sm shrink-0"
                             onClick={() => {

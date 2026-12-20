@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { M } from '@/lib/config'
+import { M, countedOrders } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import { addFixedCharge, deleteFixedCharge, listFixedCharges, listLosses, safeQuery } from '@/lib/api/pilier78'
@@ -68,7 +68,8 @@ export default function AccountingTab() {
 
   const stats = useMemo(() => {
     const since = period === 1 ? new Date().setHours(0,0,0,0) : Date.now() - period * 864e5
-    const pays = orders.flatMap(o => o.pays).filter(p => p.t >= since)
+    const realOrders = countedOrders(orders) // commande récap ouverte : pas une recette
+    const pays = realOrders.flatMap(o => o.pays).filter(p => p.t >= since)
     const rev = pays.reduce((a, p) => a + p.amt, 0)
     const expVar = expenses.filter(e => e.t >= since).reduce((a, e) => a + e.p, 0)
     const fixedMonthly = charges.reduce((a, c) => a + (c.frequency === 'mensuel' ? Number(c.amount) : c.frequency === 'annuel' ? Number(c.amount) / 12 : Number(c.amount) * 30), 0)
@@ -78,7 +79,7 @@ export default function AccountingTab() {
     // Food cost des ventes de la période (lignes vendues × coût fiche).
     let foodCost = 0
     let soldQty = 0
-    orders.filter(o => o.status !== 'annule' && o.t >= since).forEach(o => o.items.forEach(i => {
+    realOrders.filter(o => o.status !== 'annule' && o.t >= since).forEach(o => o.items.forEach(i => {
       soldQty += i.qty
       foodCost += i.qty * (dishCost[i.menu_item_id] || 0)
     }))
@@ -94,7 +95,7 @@ export default function AccountingTab() {
       const d = new Date(); d.setDate(d.getDate() - (nDays - 1 - i))
       const key = d.toDateString()
       return { label: d.toLocaleDateString('fr-FR', nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }),
-        a: orders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
+        a: realOrders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
         b: expenses.filter(e => new Date(e.t).toDateString() === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0

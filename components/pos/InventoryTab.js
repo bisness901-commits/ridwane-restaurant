@@ -9,10 +9,10 @@ function fmt(n) {
 
 /**
  * Inventaire du jour : tout ce qui est sorti aujourd'hui, produit par
- * produit, matin et soir séparés (matin = avant 14 h, soir = à partir
- * de 14 h). Une commande compte dès qu'elle est lancée, même si elle
- * n'est pas encore payée — les produits ont quitté la cuisine.
- * Les commandes annulées ne comptent pas.
+ * produit, matin et soir séparés (matin = avant 16 h, soir = à partir
+ * de 16 h, comme partout). Une commande compte dès qu'elle est lancée,
+ * même si elle n'est pas encore payée — les produits ont quitté la cuisine.
+ * Les commandes annulées et les commandes récap ne comptent pas.
  */
 export default function InventoryTab() {
   const { orders } = usePos()

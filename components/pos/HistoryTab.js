@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
-import { BRAND, M, dt, hm, ticketNo } from '@/lib/config'
+import { BRAND, M, countedOrders, dt, hm, ticketNo } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import { OrderLines, Dialog } from './OrdersTab'
@@ -33,14 +33,15 @@ export default function HistoryTab() {
   }, [])
 
   const today = new Date().toDateString()
+  const realOrders = useMemo(() => countedOrders(orders), [orders]) // récap ouvert : pas un ticket de vente
   const list = useMemo(
     () =>
-      orders
+      realOrders
         .filter(o => o.status !== 'annule')
         .filter(o => !todayOnly || new Date(o.t).toDateString() === today)
         .filter(o => who === 'Toutes' || byName(o) === who)
         .sort((a, b) => b.t - a.t),
-    [orders, todayOnly, today, who]
+    [realOrders, todayOnly, today, who]
   )
 
   const pays = list.flatMap(o => o.pays)
@@ -51,7 +52,7 @@ export default function HistoryTab() {
   // tickets pris, total commandé, encaissé PAR ELLE (elle a validé le
   // paiement), reste à payer sur SES tickets.
   const perServeuse = useMemo(() => {
-    const base = orders
+    const base = realOrders
       .filter(o => o.status !== 'annule')
       .filter(o => !todayOnly || new Date(o.t).toDateString() === today)
     const m = new Map()
@@ -74,7 +75,7 @@ export default function HistoryTab() {
     // Les serveuses sans ticket apparaissent quand même, à zéro.
     for (const name of serveuses) entry(name)
     return [...m.values()].sort((a, b) => b.commande - a.commande)
-  }, [orders, todayOnly, today, serveuses, tables])
+  }, [realOrders, todayOnly, today, serveuses, tables])
 
   const whoList = ['Toutes', ...perServeuse.map(s => s.name)]
 

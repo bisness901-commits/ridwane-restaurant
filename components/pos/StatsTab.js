@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
-import { M, OP_LABEL, PAY_METHODS, TAKEAWAY_PRICE, dt, effUnitPrice, isTakeawayNote, rest } from '@/lib/config'
+import { M, OP_LABEL, PAY_METHODS, TAKEAWAY_PRICE, countedOrders, dt, recapWindow, effUnitPrice, isTakeawayNote, rest } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
@@ -34,21 +34,24 @@ export default function StatsTab() {
   const [repPeriod, setRepPeriod] = useState('today') // 'today' | '30d' | 'day'
   const [repDay, setRepDay] = useState('') // 'AAAA-MM-JJ' quand repPeriod === 'day'
 
+  // Chiffres sans les commandes récap (ouvertes si impression ratée).
+  const realOrders = useMemo(() => countedOrders(orders), [orders])
+
   const stats = useMemo(() => {
-    const pays = orders.flatMap(o => o.pays.map(p => ({ ...p, table: o.table }))).sort((a, b) => b.t - a.t)
+    const pays = realOrders.flatMap(o => o.pays.map(p => ({ ...p, table: o.table }))).sort((a, b) => b.t - a.t)
     const rev = pays.reduce((a, p) => a + p.amt, 0)
     const totalExp = expenses.reduce((a, e) => a + e.p, 0)
     // Espèces brutes reçues, puis net du tiroir : les dépenses sont payées
     // en cash, donc elles sortent du tiroir (Eod, 29/11).
     const cashGross = pays.filter(p => p.op === 'Espèces').reduce((a, p) => a + p.amt, 0)
     const cash = cashGross - totalExp
-    const due = orders.filter(o => o.status !== 'annule').reduce((a, o) => a + rest(o), 0)
+    const due = realOrders.filter(o => o.status !== 'annule').reduce((a, o) => a + rest(o), 0)
     const today = new Date().toDateString()
-    const todayCount = orders.filter(o => new Date(o.t).toDateString() === today).length
-    const closedCount = orders.filter(o => o.closed).length
+    const todayCount = realOrders.filter(o => new Date(o.t).toDateString() === today).length
+    const closedCount = realOrders.filter(o => o.closed).length
 
     const agg = {}
-    orders.filter(o => o.status !== 'annule').forEach(o => o.items.forEach(i => {
+    realOrders.filter(o => o.status !== 'annule').forEach(o => o.items.forEach(i => {
       const a = agg[i.name] || (agg[i.name] = { q: 0, r: 0 })
       a.q += i.qty
       a.r += i.qty * i.price
@@ -76,7 +79,7 @@ export default function StatsTab() {
       total: pays.filter(p => p.op === m).reduce((a, p) => a + p.amt, 0)
     }))
     return { pays, rev, cash, cashGross, due, todayCount, closedCount, top, byDay, maxDay, byMethod, totalExp }
-  }, [orders, expenses, tables])
+  }, [realOrders, expenses, tables])
 
   // Rapport par moyen de paiement sur la période choisie (Eod, 25/11) :
   // aujourd'hui, 30 derniers jours, ou un jour précis. Les paiements et
@@ -117,7 +120,7 @@ export default function StatsTab() {
       }
       return dk === todayUTC
     }
-    const ps = orders.flatMap(o => o.pays).filter(p => inPeriod(p.t))
+    const ps = realOrders.flatMap(o => o.pays).filter(p => inPeriod(p.t))
     const rev = ps.reduce((a, p) => a + p.amt, 0)
     const exp = expenses.filter(e => inPeriod(e.t)).reduce((a, e) => a + e.p, 0)
     const cashGross = ps.filter(p => p.op === 'Espèces').reduce((a, p) => a + p.amt, 0)
@@ -125,7 +128,7 @@ export default function StatsTab() {
       label: m,
       total: ps.filter(p => p.op === m).reduce((a, p) => a + p.amt, 0)
     }))
-    const periodOrders = orders.filter(o => o.status !== 'annule' && inPeriod(o.t))
+    const periodOrders = realOrders.filter(o => o.status !== 'annule' && inPeriod(o.t))
     const orderCount = periodOrders.length
     const openCount = periodOrders.filter(o => !o.closed).length
     const dayLabel = dayUTC
@@ -163,7 +166,7 @@ export default function StatsTab() {
       const d = new Date(); d.setDate(d.getDate() - (nDays - 1 - i))
       const key = d.toDateString()
       return { label: d.toLocaleDateString('fr-FR', nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }),
-        a: orders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
+        a: realOrders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
         b: expenses.filter(e => new Date(e.t).toDateString() === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0
@@ -178,7 +181,7 @@ export default function StatsTab() {
     const byCategory = Object.entries(catAgg).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
     const avgBasket = orderCount ? Math.round(periodOrders.reduce((a, o) => a + (o.items || []).reduce((x, i) => x + i.qty * i.price, 0), 0) / orderCount) : 0
     return { label, title, shortLabel, rev, exp, cashGross, cashNet: cashGross - exp, mobile: rev - cashGross, benefit: rev - exp, byMethod, orderCount, openCount, series, curve, byCategory, avgBasket }
-  }, [orders, expenses, repPeriod, repDay, menu, categories])
+  }, [realOrders, expenses, repPeriod, repDay, menu, categories])
 
   const saveExpense = async () => {
     if (!label.trim() || !(Number(amount) > 0)) return toast('Produit et prix requis', 'error')
@@ -193,11 +196,12 @@ export default function StatsTab() {
   // Jours affichés : les 7 derniers jours, du plus ancien à aujourd'hui
   // (comme le croquis d'Eod : 27/11 puis 28/11).
   const recapDays = useMemo(() => {
+    // Jours en UTC = heure de Nouakchott (GMT, sans heure d'été) :
+    // l'heure de l'appareil (Primax décalé) ne doit pas décaler le récap.
+    const now = new Date()
     const days = []
     for (let i = 6; i >= 0; i--) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      days.push(d)
+      days.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)))
     }
     return days
   }, [])
@@ -206,22 +210,13 @@ export default function StatsTab() {
   // 16h–6h du matin le lendemain, Eod 28/11). Exclut les commandes
   // annulées et les récaps (pour ne pas compter deux fois le même article).
   const recapFor = (day, period) => {
-    const y = day.getFullYear()
-    const mo = day.getMonth()
-    const dd = day.getDate()
-    const start = new Date(y, mo, dd, period === 'matin' ? 7 : 16, 0, 0).getTime()
+    const y = day.getUTCFullYear()
+    const mo = day.getUTCMonth()
+    const dd = day.getUTCDate()
     // Soir : jusqu'à 6h du matin le lendemain (les commandes de 23h58 → 6h
     // n'apparaissent que quand on réimprime le ticket du soir).
-    const endDate = new Date(y, mo, dd)
-    if (period === 'soir') endDate.setDate(endDate.getDate() + 1)
-    const end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), period === 'matin' ? 16 : 6, 0, 0).getTime()
-    const list = orders.filter(
-      o =>
-        o.t >= start &&
-        o.t < end &&
-        o.status !== 'annule' &&
-        !/r[eé]cap|r[eé]impression/i.test(o.note || '')
-    )
+    const { start, end } = recapWindow(y, mo, dd, period)
+    const list = realOrders.filter(o => o.t >= start && o.t < end && o.status !== 'annule')
     const agg = new Map()
     for (const o of list) {
       for (const i of o.items || []) {
@@ -246,7 +241,7 @@ export default function StatsTab() {
   // est annulée dès que l'impression est confirmée (Primax), pour ne pas
   // fausser les ventes ni la caisse de 4h.
   const printRecap = async (day, period) => {
-    const dayKey = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0')
+    const dayKey = day.toISOString().slice(0, 10)
     const key = dayKey + '|' + period
     if (recapBusy) return
     const { list, dishes, total } = recapFor(day, period)
@@ -279,7 +274,7 @@ export default function StatsTab() {
         restQ -= q
       }
     }
-    const dateLabel = day.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    const dateLabel = day.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
     const periodLabel = period === 'matin' ? 'matin 7h-16h' : 'soir 16h-6h'
     const note = 'Recap ' + periodLabel + ' du ' + dateLabel + ' - ' + list.length + ' commandes'
     const sb = supabaseBrowser()
@@ -411,7 +406,7 @@ export default function StatsTab() {
           </thead>
           <tbody>
             {recapDays.map(day => {
-              const dayKey = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0')
+              const dayKey = day.toISOString().slice(0, 10)
               const matin = recapFor(day, 'matin')
               const soir = recapFor(day, 'soir')
               const cell = (period, r) => {
@@ -436,7 +431,7 @@ export default function StatsTab() {
               return (
                 <tr key={dayKey} className="bd border-t">
                   <td className="py-2 font-semibold">
-                    {day.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                    {day.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })}
                   </td>
                   <td className="py-2">{cell('matin', matin)}</td>
                   <td className="py-2">{cell('soir', soir)}</td>

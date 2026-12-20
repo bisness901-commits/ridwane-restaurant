@@ -13,7 +13,7 @@ import { newClientRef } from '@/lib/offline/outbox'
 import { buildLocalTicket, resolveTicketStaff } from '@/lib/offline/pos-send'
 import { registerOpHandler, sendOfflineOp as dispatchSend } from '@/lib/offline/dispatch'
 import { applyPaymentOverlays } from '@/lib/offline/overlay'
-import { mergePendingOrders, isLocalOrderId } from '@/lib/offline/pending-orders'
+import { mergePendingOrders, isLocalOrderId, cancelLocalOrderRefs, setLocalItemQtyPayload } from '@/lib/offline/pending-orders'
 import { MUTATION_KINDS, registerMutationHandlers } from '@/lib/offline/mutation-send'
 import { applyMutationOverlay } from '@/lib/offline/overlay-mutations'
 import { isAutoPrintOn, printLocalTicket } from './PrintStation'
@@ -522,7 +522,8 @@ export default function PosProvider({ staff, children }) {
    *  JAMAIS en file : le renvoi échouerait pareil. */
   const actQueued = useCallback(async (label, kind, payload, fn) => {
     if (!sb) return false
-    if (!payload?.needsPhoto) {
+    const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false
+    if (!payload?.needsPhoto && !offlineNow) {
       try {
         // 2,5 s max d'attente (fluidité 20/12) : réseau mort en silence =
         // on met en file tout de suite, l'appel direct continue derrière
@@ -535,6 +536,12 @@ export default function PosProvider({ staff, children }) {
         if (raced.error) throw raced.error
         const { error: err } = raced.value || {}
         if (err) {
+          // Supabase RENVOIE l'erreur réseau ({ error }) au lieu de la
+          // lever : sans ce test, une annulation hors-ligne affichait
+          // une erreur et ne partait jamais en file (Eod, 20/12).
+          if (/failed to fetch|networkerror|network request failed|load failed/i.test(err.message || '')) {
+            throw new Error('failed to fetch')
+          }
           toast(friendlyError(err.message), 'error')
           return false
         }
@@ -1024,22 +1031,58 @@ export default function PosProvider({ staff, children }) {
         return true
       },
 
-      removeOrder: (id) =>
-        actQueued('Commande supprimée', 'cancel_order', { orderId: id }, async () => {
+      removeOrder: async (id) => {
+        // Commande encore en file hors-ligne : elle n'est jamais partie
+        // au serveur, annuler = retirer son entrée (et ses paiements /
+        // ajouts en file). Sans ça, l'annulation visait un id local
+        // inconnu de la base et ne partait pas (Eod, 20/12).
+        if (isLocalOrderId(id)) {
+          const refs = cancelLocalOrderRefs(await listGeneric(), id)
+          for (const ref of refs) await removeGeneric(ref)
+          await refreshPending()
+          toast('Commande annulée')
+          return true
+        }
+        return actQueued('Commande supprimée', 'cancel_order', { orderId: id }, async () => {
           const { error: e1 } = await sb.rpc('staff_delete_order', { p_order: id })
           if (!e1) return { error: null }
           return sb.rpc('staff_cancel_order', { p_order: id })
-        }),
+        })
+      },
 
       /** Annuler UNE unité d'un produit (Eod, 28/11) : chaque produit a son
        *  propre bouton « Annuler » dans la Liste paiement — un tap = une unité
        *  en moins (staff_set_item_qty ; qty 0 = la ligne disparaît).
        *  Le sous-total se recalcule tout seul (trigger order_items_recalc).
        *  Ne pas utiliser pour annuler toute une commande : c'est removeOrder. */
-      setItemQty: (itemId, qty) =>
-        actQueued('Produit annulé', 'item_qty', { itemId, qty }, () =>
+      setItemQty: async (itemId, qty) => {
+        // Produit d'une commande encore en file : on réécrit l'entrée
+        // de file (quantité absolue, 0 = article retiré, entrée vide
+        // retirée) — la base ne connaît pas encore cet article.
+        if (String(itemId || '').startsWith('local-')) {
+          const entries = await listGeneric()
+          for (const entry of entries) {
+            const payload = setLocalItemQtyPayload(entry, itemId, qty)
+            if (payload === undefined) continue
+            if (payload === null) {
+              // Dernier article annulé = commande annulée : on retire
+              // aussi ses paiements / ajouts en file, sans orphelin.
+              const refs = cancelLocalOrderRefs(entries, 'local-' + entry.client_ref)
+              for (const ref of refs) await removeGeneric(ref)
+            } else {
+              await updateGeneric(entry.client_ref, { payload })
+            }
+            await refreshPending()
+            toast('Produit annulé')
+            return true
+          }
+          toast('Produit pas encore synchronisé : réessayez quand le réseau sera revenu.', 'error')
+          return false
+        }
+        return actQueued('Produit annulé', 'item_qty', { itemId, qty }, () =>
           sb.rpc('staff_set_item_qty', { p_item: itemId, p_qty: qty })
-        ),
+        )
+      },
 
       moveOrder: (id, tableCode) =>
         actQueued('Table modifiée', 'move_order',
