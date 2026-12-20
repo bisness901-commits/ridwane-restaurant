@@ -609,10 +609,10 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           <button type="button" onClick={() => setPicker(true)}>
             <Icon name="table" size={21} /><span>Table</span>
           </button>
-          <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => setCartOpen(v => !v)}>
+          <button type="button" className={`rw-cartbtn ${cartOpen ? 'on' : ''}`} aria-label="Panier — ma commande" onClick={() => setCartOpen(v => !v)}>
             <span className="rw-cartbtn-ic">🛒{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
           </button>
-          <button type="button" className={cartOpen ? 'on' : ''} onClick={() => setCartOpen(true)}>
+          <button type="button" onClick={() => setCartOpen(true)}>
             <Icon name="box" size={21} /><span>Commande</span>
             {order && <span className="rw-badge">1</span>}
           </button>

@@ -982,3 +982,27 @@ html[data-theme="dark"] .rw-pos .inp:focus,html[data-theme="dark"] .rw-client .i
 
 /* Écritures un peu plus grandes (Eod, 20/12), sans casser la mise en page : photos rubriques en vh, menu sans défilement gardé. */
 html{font-size:17px}
+
+/* Barre du bas téléphone flottante (Eod, 20/12) : comme l'image,
+   pilule blanche flottante, icônes simples, actif en pilule avec
+   libellé. Le rond panier central surélevé est enlevé ; le panier
+   reste un bouton normal au centre. POS + client QR. */
+@media(max-width:1023px){
+  .rw-bottomnav{left:1rem!important;right:1rem!important;bottom:calc(.8rem + env(safe-area-inset-bottom))!important;display:flex!important;align-items:center;justify-content:space-between;gap:.25rem;background:rgba(255,255,255,.96)!important;border:1px solid rgba(220,235,225,.95)!important;border-radius:999px!important;padding:.45rem .55rem!important;box-shadow:0 18px 40px rgba(20,60,40,.22),inset 0 1px 0 #fff!important}
+  .rw-bottomnav button{flex:0 0 auto;width:48px;height:48px;flex-direction:row!important;align-items:center;justify-content:center;gap:.45rem;border-radius:999px;color:#5f6f63;font-size:.82rem;padding:0!important;transition:background .2s,color .2s}
+  .rw-bottomnav button>span:not(.rw-badge):not(.rw-cartbtn-ic){display:none}
+  .rw-bottomnav button.on{width:auto;padding:0 1.05rem!important;background:#dcefe2;color:#0b4d33}
+  .rw-bottomnav button.on>span:not(.rw-badge):not(.rw-cartbtn-ic){display:inline;white-space:nowrap}
+  .rw-bottomnav button.on::before{display:none!important}
+  .rw-bottomnav .rw-cartbtn{color:#5f6f63!important}
+  .rw-bottomnav .rw-cartbtn.on{color:#0b4d33!important}
+  .rw-bottomnav .rw-cartbtn-ic{width:auto!important;height:auto!important;margin:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;border:0!important;font-size:1.3rem;line-height:1}
+  .rw-bottomnav .rw-badge{top:-9px;right:-13px}
+  html[data-theme="dark"] .rw-bottomnav{background:rgba(13,43,29,.92)!important;border-color:rgba(190,228,205,.35)!important}
+  html[data-theme="dark"] .rw-bottomnav button{color:#cfe8d8}
+  html[data-theme="dark"] .rw-bottomnav button.on{background:#a8d8be;color:#0a2417}
+  html[data-theme="dark"] .rw-bottomnav .rw-cartbtn{color:#cfe8d8!important}
+  html[data-theme="dark"] .rw-bottomnav .rw-cartbtn.on{color:#0a2417!important}
+  html[data-theme="dark"] .rw-bottomnav .rw-cartbtn-ic{background:transparent!important;box-shadow:none!important}
+}
+@media(min-width:768px){.rw-pos .rw-bottomnav{display:none!important}}
