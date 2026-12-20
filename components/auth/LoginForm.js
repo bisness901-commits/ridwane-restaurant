@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Icon from '@/components/Icon'
@@ -17,6 +17,14 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
   const [profile, setProfile] = useState('serveuse1')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+
+  // Brouillon PIN/mot de passe : pas de rechargement PWA/version pendant la saisie.
+  useEffect(() => {
+    window.__dugoutDrafts = window.__dugoutDrafts || new Set()
+    if (password) window.__dugoutDrafts.add('pin')
+    else window.__dugoutDrafts.delete('pin')
+    return () => window.__dugoutDrafts?.delete('pin')
+  }, [password])
 
   const submit = async e => {
     e.preventDefault()
@@ -87,7 +95,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
                 <div className="mut text-xs">Profil</div>
                 <div className="grid grid-cols-2 gap-2">
                   {PIN_PROFILES.map(x => (
-                    <button key={x.key} type="button" className={'btn ' + (profile === x.key ? 'on' : '')} onClick={() => setProfile(x.key)}>
+                    <button key={x.key} type="button" className={'btn ' + (profile === x.key ? 'on' : '')} onClick={() => { setProfile(x.key); setPassword(''); setError(null) }}>
                       {x.label}
                     </button>
                   ))}
@@ -101,7 +109,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
                   autoComplete="current-password"
                   className="inp text-center text-xl tracking-widest"
                   placeholder="••••••"
-                  maxLength={12}
+                  maxLength={64}
                   value={password}
                   onChange={e => setPassword(e.target.value.replace(/\s/g, ''))}
                   required

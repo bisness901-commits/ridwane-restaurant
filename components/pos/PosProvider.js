@@ -7,13 +7,13 @@ import { compressImage } from '@/lib/image-compress'
 import { mapDish, mapExpense, mapOrder } from '@/lib/orders'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
-import { enqueueGeneric, flushGeneric, listGeneric, removeGeneric, startAutoSyncGeneric, updateGeneric } from '@/lib/offline/outbox-generic'
-import { loadSnapshot, saveSnapshot } from '@/lib/offline/cache'
+import { enqueueGeneric, flushGeneric, listGeneric, REFUSED_KINDS, removeGeneric, resolveLocalOrderDependents, startAutoSyncGeneric, updateGeneric } from '@/lib/offline/outbox-generic'
+import { EXPENSES_LOAD_LIMIT, loadSnapshot, mergeLoadedOrders, ORDERS_LOAD_LIMIT, ORDERS_RECENT_DAYS, saveSnapshot } from '@/lib/offline/cache'
 import { newClientRef } from '@/lib/offline/outbox'
 import { buildLocalTicket, resolveTicketStaff } from '@/lib/offline/pos-send'
 import { registerOpHandler, sendOfflineOp as dispatchSend } from '@/lib/offline/dispatch'
 import { applyPaymentOverlays } from '@/lib/offline/overlay'
-import { mergePendingOrders, isLocalOrderId, cancelLocalOrderRefs, setLocalItemQtyPayload } from '@/lib/offline/pending-orders'
+import { mergePendingOrders, isLocalOrderId, cancelLocalOrderRefs, paymentDependencyRefs, setLocalItemQtyPayload } from '@/lib/offline/pending-orders'
 import { MUTATION_KINDS, registerMutationHandlers } from '@/lib/offline/mutation-send'
 import { applyMutationOverlay } from '@/lib/offline/overlay-mutations'
 import { isAutoPrintOn, printLocalTicket } from './PrintStation'
@@ -49,6 +49,10 @@ export default function PosProvider({ staff, children }) {
   const [menu, setMenu] = useState([])
   const [categories, setCategories] = useState([])
   const [expenses, setExpenses] = useState([])
+  // Dépenses tronquées par la limite de chargement (20/12) : averti une
+  // fois par toast + exposé dans l'api, jamais une disparition silencieuse.
+  const [expensesTruncated, setExpensesTruncated] = useState(false)
+  const expensesWarned = useRef(false)
   const [serveuses, setServeuses] = useState([]) // serveuses actives (rôle serveur) : choix d'attribution
   const [tables, setTables] = useState([])   // liste publique (code + libellé)
   // Articles de cuisine sous leur seuil d'alerte (SQL 21) : affichés en
@@ -89,6 +93,10 @@ export default function PosProvider({ staff, children }) {
   const isSessionError = msg => /permission denied|jwt|expired|invalid token|unauthori[sz]ed|PGRST301|\b401\b/i.test(msg || '')
 
   const isAdmin = can(staff?.role, 'a')
+
+  // mapOrder + identité client_ref si la vue l'expose : l'overlay d'un
+  // paiement en file reconnaît alors SA commande devenue serveur.
+  const enrichOrder = row => ({ ...mapOrder(row), clientRef: row.client_ref || null })
 
   const playTone = useCallback((freq, { at = 0, dur = 0.3, gain = 0.2, type = 'sine' } = {}) => {
     try {
@@ -167,8 +175,9 @@ export default function PosProvider({ staff, children }) {
       setPendingPayments(all.filter(e => e.kind === 'payment'))
       setPendingMutations(all.filter(e => MUTATION_KINDS.includes(e.kind)))
     } catch {
-      // Erreur transitoire IndexedDB : on GARDE l'affichage actuel,
-      // sinon les commandes hors-ligne disparaissent de l'écran (20/12).
+      // Erreur IndexedDB (listGeneric lève, il ne renvoie plus []) : on
+      // GARDE l'affichage actuel, sinon les commandes hors-ligne
+      // disparaissent de l'écran (20/12).
     }
   }, [])
 
@@ -238,12 +247,26 @@ export default function PosProvider({ staff, children }) {
   /** Recharge uniquement les commandes (léger) : appelée dès que l'empreinte serveur change.
    *  Hors-ligne (Phase 2, 05/12) : lecture serveur en échec → dernier snapshot
    *  local ; succès → écriture cache fire-and-forget + retour en ligne. */
+  /** Lecture des commandes : 30 derniers jours (historique) + TOUTES les
+   *  commandes encore ouvertes, même plus vieilles (crédit mensuel, reste
+   *  oublié) — une commande ouverte ne disparaît jamais de l'écran parce
+   *  qu'elle a plus de 30 jours (20/12). Fusion dédupliquée par id. */
+  const fetchOrders = useCallback(async () => {
+    const since = new Date(Date.now() - ORDERS_RECENT_DAYS * 864e5).toISOString()
+    const [recent, open] = await Promise.all([
+      sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(ORDERS_LOAD_LIMIT),
+      sb.from('v_orders_full').select('*').is('closed_at', null).neq('status', 'annule').order('opened_at', { ascending: false }).limit(ORDERS_LOAD_LIMIT)
+    ])
+    const error = recent.error || open.error
+    if (error) return { data: null, error }
+    return { data: mergeLoadedOrders(recent.data, open.data), error: null }
+  }, [sb])
+
   const loadOrders = useCallback(async () => {
     if (!sb) return
-    const since = new Date(Date.now() - 30 * 864e5).toISOString()
     let o
     try {
-      o = await sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(2000)
+      o = await fetchOrders()
     } catch (e) {
       o = { error: e, data: null }
     }
@@ -254,7 +277,7 @@ export default function PosProvider({ staff, children }) {
       if (!isSessionError(o.error.message)) {
         const snap = await loadSnapshot('orders')
         if (snap?.data) {
-          setOrders(snap.data.map(mapOrder))
+          setOrders(snap.data.map(enrichOrder))
           setOfflineSince(snap.saved_at)
           setError(null)
           return
@@ -266,29 +289,29 @@ export default function PosProvider({ staff, children }) {
     setOfflineSince(null)
     // Écriture cache fire-and-forget : jamais bloquante, jamais d'erreur visible.
     saveSnapshot('orders', o.data)
-    setOrders(o.data.map(mapOrder))
-    detectChanges(o.data.map(mapOrder))
+    const mappedOrders = o.data.map(enrichOrder)
+    setOrders(mappedOrders)
+    detectChanges(mappedOrders)
     const newest = Math.max(0, ...o.data.filter(x => !x.closed_at).map(x => new Date(x.opened_at).getTime()))
     if (lastNewest.current && newest > lastNewest.current) {
       if (staff?.role === 'cuisine') alarmKitchen()
       else beep()
     }
     if (newest > lastNewest.current) lastNewest.current = newest
-  }, [sb, beep, alarmKitchen, detectChanges, staff])
+  }, [sb, beep, alarmKitchen, detectChanges, staff, fetchOrders])
 
   const load = useCallback(async () => {
     if (!sb) return
-    const since = new Date(Date.now() - 30 * 864e5).toISOString()
     // Lecture serveur : TOUTE la fonction peut lever (fetch qui jette en
     // cas de coupure réseau) — on attrape ici pour basculer sur le cache.
     let res
     try {
       res = await Promise.all([
-        sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(2000),
+        fetchOrders(),
         sb.from('menu_items').select('*').order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
         isAdmin
-          ? sb.from('expenses').select('id,label,amount,spent_at').order('spent_at', { ascending: false }).limit(200)
+          ? sb.from('expenses').select('*').order('spent_at', { ascending: false }).limit(EXPENSES_LOAD_LIMIT)
           : Promise.resolve({ data: [] }),
         sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z').order('code'),
         sb.from('staff').select('id,full_name').eq('role', 'serveur').eq('is_active', true).order('full_name'),
@@ -305,7 +328,7 @@ export default function PosProvider({ staff, children }) {
     setError(firstError ? friendlyError(firstError.message) : null)
 
     if (o.data) {
-      const mapped = o.data.map(mapOrder)
+      const mapped = o.data.map(enrichOrder)
       setOrders(mapped)
       detectChanges(mapped)
       const newest = Math.max(0, ...o.data.filter(x => !x.closed_at).map(x => new Date(x.opened_at).getTime()))
@@ -323,7 +346,7 @@ export default function PosProvider({ staff, children }) {
       // clairement qu'il n'y a pas de réseau — jamais un écran vide.
       const snap = !isSessionError(o.error?.message) ? await loadSnapshot('orders') : null
       if (snap?.data) {
-        setOrders(snap.data.map(mapOrder))
+        setOrders(snap.data.map(enrichOrder))
         setOfflineSince(snap.saved_at)
         setError(null)
       } else if (!o.error) {
@@ -331,11 +354,13 @@ export default function PosProvider({ staff, children }) {
       }
     }
     if (m.data) {
-      setMenu(m.data.map(mapDish))
+      // clientRef conservé : l'overlay ne rajoute pas un plat déjà en
+      // base sous le même client_ref (insert direct, réponse perdue).
+      setMenu(m.data.map(d => ({ ...mapDish(d), clientRef: d.client_ref || null })))
       saveSnapshot('menu', m.data)
     } else {
       const snap = await loadSnapshot('menu')
-      if (snap?.data) setMenu(snap.data.map(mapDish))
+      if (snap?.data) setMenu(snap.data.map(d => ({ ...mapDish(d), clientRef: d.client_ref || null })))
     }
     let cr = null
     if (res) {
@@ -370,11 +395,19 @@ export default function PosProvider({ staff, children }) {
       }
     }
     if (e?.data) {
-      setExpenses(e.data.map(mapExpense))
+      setExpenses(e.data.map(x => ({ ...mapExpense(x), clientRef: x.client_ref || null })))
       saveSnapshot('expenses', e.data)
+      const truncated = isAdmin && e.data.length >= EXPENSES_LOAD_LIMIT
+      setExpensesTruncated(truncated)
+      if (truncated && !expensesWarned.current) {
+        expensesWarned.current = true
+        toast('Dépenses : limite de ' + EXPENSES_LOAD_LIMIT + ' atteinte, les plus anciennes ne sont pas affichées.', 'error')
+      } else if (!truncated) {
+        expensesWarned.current = false
+      }
     } else {
       const snap = await loadSnapshot('expenses')
-      if (snap?.data) setExpenses(snap.data.map(mapExpense))
+      if (snap?.data) setExpenses(snap.data.map(x => ({ ...mapExpense(x), clientRef: x.client_ref || null })))
     }
     if (rt.data) {
       setQrTables(rt.data)
@@ -398,7 +431,7 @@ export default function PosProvider({ staff, children }) {
       if (snap?.data) setLowStock(snap.data)
     }
     setLoading(false)
-  }, [sb, isAdmin, beep, alarmKitchen, detectChanges, staff])
+  }, [sb, isAdmin, beep, alarmKitchen, detectChanges, staff, fetchOrders])
 
   // Actualisation toutes les 2 s : on interroge une petite empreinte (orders_signature) et on ne recharge
   // les commandes que si elle change. Menu, tables, dépenses : toutes les 30 s.
@@ -519,17 +552,32 @@ export default function PosProvider({ staff, children }) {
    *  Retour : true = envoyée OU gardée en file (prise en compte),
    *  false = refusée / session morte (toast affiché, rien en file).
    *  Une erreur renvoyée par la base (validation / droits) ne met
-   *  JAMAIS en file : le renvoi échouerait pareil. */
+   *  JAMAIS en file : le renvoi échouerait pareil.
+   *  ANTI-DOUBLON (20/12) : le client_ref est tiré AVANT l'essai direct
+   *  et passé à fn(clientRef) — dépense / nouveau plat l'insèrent en
+   *  base ; si la réponse se perd et que la mutation part en file, elle
+   *  garde LE MÊME client_ref et l'upsert de synchro retrouve la ligne
+   *  déjà créée au lieu d'en créer une deuxième.
+   *  Cible locale (commande/article en file, id local-…) : pas d'essai
+   *  direct (la base ne la connaît pas), file + dépendance seulement.
+   *  Stock / pay_whole : refusés, jamais en file, jamais envoyés. */
   const actQueued = useCallback(async (label, kind, payload, fn) => {
     if (!sb) return false
+    if (REFUSED_KINDS.includes(kind)) {
+      toast('Hors-ligne : le stock reste en ligne, cette opération n’est pas mise en file.', 'error')
+      return false
+    }
+    const clientRef = newClientRef()
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false
-    if (!payload?.needsPhoto && !offlineNow) {
+    const localTarget = [payload?.orderId, payload?.itemId, payload?.dishId, payload?.expenseId, payload?.id]
+      .some(v => typeof v === 'string' && v.startsWith('local-'))
+    if (!payload?.needsPhoto && !offlineNow && !localTarget) {
       try {
         // 2,5 s max d'attente (fluidité 20/12) : réseau mort en silence =
         // on met en file tout de suite, l'appel direct continue derrière
         // (les mutations sont rejouables sans doublon, comme après une
         // réponse perdue).
-        const direct = fn()
+        const direct = fn(clientRef)
         direct?.catch?.(() => {})
         const raced = await raceGrace(Promise.resolve(direct))
         if (!raced.settled) throw new Error('Délai dépassé')
@@ -575,7 +623,10 @@ export default function PosProvider({ staff, children }) {
       }
     }
     try {
-      await enqueueGeneric({ kind, client_ref: newClientRef(), payload })
+      const entry = await enqueueGeneric({ kind, client_ref: clientRef, payload })
+      // Affichage immédiat de l'overlay, même si la relecture IndexedDB
+      // échoue ensuite (refreshPending conserve alors cet affichage).
+      setPendingMutations(prev => (prev.some(e => e.client_ref === clientRef) ? prev : [...prev, entry]))
       await refreshPending()
       toast('Hors-ligne : ' + (QUEUE_LABEL[kind] || 'Modification') + ' gardé, il partira seul dès que le réseau revient.')
       return true
@@ -602,7 +653,18 @@ export default function PosProvider({ staff, children }) {
   // Envoi d'une opération de la file : le dispatch route par kind
   // (order → sendPosOrderOp, payment → sendPaymentOp, phases suivantes
   // via registerOpHandler — lib/offline/dispatch.js).
-  const sendOfflineOp = useCallback(entry => dispatchSend(sb, entry), [sb])
+  const sendOfflineOp = useCallback(async entry => {
+    const res = await dispatchSend(sb, entry)
+    // Commande synchronisée (id serveur connu, même si le déstockage
+    // doit être rejoué) : réécrire cet id exact dans les paiements /
+    // ajouts / mutations en file qui dépendent d'elle.
+    if (entry?.kind === 'order' && res?.orderId) {
+      try {
+        await resolveLocalOrderDependents(entry.client_ref, res.orderId)
+      } catch { /* repli : résolution par client_ref exact (pay-send) */ }
+    }
+    return res
+  }, [sb])
 
   // Handlers des autres mutations (Phase 3) : le dispatch route chaque
   // kind vers sendMutationOp (lib/offline/mutation-send.js). Sans ça,
@@ -635,7 +697,11 @@ export default function PosProvider({ staff, children }) {
   const retryPending = useCallback(async () => {
     const r = await flushGeneric(sendOfflineOp, { force: true })
     await refreshPending()
-    if (r.rejected) {
+    if (r.storageError) {
+      // IndexedDB illisible : rien n'a été envoyé ni supprimé, l'écran
+      // garde les opérations affichées (refreshPending ne les efface pas).
+      toast('Stockage local indisponible : les opérations en attente sont conservées à l’écran, réessayez.', 'error')
+    } else if (r.rejected) {
       loadOrders()
       toast(r.rejected + ' opération(s) refusée(s) par le serveur : vérifiez Commandes et Liste paiement.', 'error')
     } else if (r.sent) {
@@ -643,6 +709,8 @@ export default function PosProvider({ staff, children }) {
       toast(r.sent + ' opération(s) envoyée(s)')
     } else if (r.failed) {
       toast('Toujours sans réseau : ' + r.remaining + ' opération(s) en attente.', 'error')
+    } else if (r.waiting) {
+      toast(r.waiting + ' opération(s) en attente de leur commande : elles partiront dès qu’elle sera synchronisée.', 'error')
     }
     return r
   }, [sendOfflineOp, refreshPending, loadOrders])
@@ -652,7 +720,12 @@ export default function PosProvider({ staff, children }) {
    *  ce paiement ne partira jamais — on le retire de la file après
    *  vérification par l'utilisateur (la confirmation est dans l'UI). */
   const abandonPending = useCallback(async clientRef => {
-    await removeGeneric(clientRef)
+    try {
+      await removeGeneric(clientRef)
+    } catch {
+      toast('Stockage local indisponible : le paiement en conflit est conservé à l’écran.', 'error')
+      return
+    }
     await refreshPending()
   }, [refreshPending])
 
@@ -664,7 +737,10 @@ export default function PosProvider({ staff, children }) {
    * Retour : { ok, queued, orderId? } — ok = envoyée, queued = gardée
    * en file (la commande est prise en compte, elle partira seule).
    */
-  const sendOfflineOrder = useCallback(async payload => {
+  const sendOfflineOrder = useCallback(async rawPayload => {
+    // Heure de création LOCALE figée dès la prise de commande : envoyée
+    // en p_created_at à la synchro, la commande garde sa période.
+    const payload = { ...rawPayload, createdAt: rawPayload?.createdAt || Date.now() }
     const clientRef = newClientRef()
     let entry
     try {
@@ -673,7 +749,7 @@ export default function PosProvider({ staff, children }) {
       // IndexedDB indisponible (navigateur privé…) : on tente l'envoi
       // direct, comme avant — sans file, pas de hors-ligne possible.
       toast('Stockage local indisponible : envoi direct, sans file hors-ligne.', 'error')
-      const res = await sendOfflineOp({ client_ref: clientRef, kind: 'order', payload, tries: 0 })
+      const res = await sendOfflineOp({ client_ref: clientRef, kind: 'order', payload, tries: 0, created_at: payload.createdAt })
       if (res.ok) {
         try {
           await Promise.race([load(), new Promise(r => setTimeout(r, 1500))])
@@ -759,11 +835,19 @@ export default function PosProvider({ staff, children }) {
       toast('Commande refusée : vérifiez les articles et réessayez.', 'error')
       return { ok: false, queued: false }
     }
-    // Échec réseau / délai dépassé : la commande reste en file, le
-    // ticket sort en local pour que la cuisine puisse préparer.
+    // Échec réseau / délai dépassé / attente de dépendance (ajout sur
+    // une commande locale pas encore synchronisée : jamais fusionné
+    // dans une autre commande de la table) / déstockage à rejouer :
+    // l'entrée reste en file, le ticket sort en local pour la cuisine.
     if (willPrint) await printLocal()
-    toast('Réseau lent ou coupé : commande gardée, elle partira seule dès que le réseau revient.')
-    return { ok: false, queued: true }
+    toast(
+      res.waiting
+        ? 'Hors-ligne : ajout gardé, il partira dès que sa commande sera synchronisée.'
+        : res.stockPending
+          ? 'Commande enregistrée : déstockage gardé, il sera rejoué seul.'
+          : 'Réseau lent ou coupé : commande gardée, elle partira seule dès que le réseau revient.'
+    )
+    return { ok: false, queued: true, orderId: res.orderId || null }
   }, [sb, staff, serveuses, load, loadOrders, refreshPending, sendOfflineOp])
 
   const api = useMemo(
@@ -796,6 +880,9 @@ export default function PosProvider({ staff, children }) {
       ),
       categories,
       serveuses,
+      // Vrai si les dépenses chargées atteignent EXPENSES_LOAD_LIMIT
+      // (les plus anciennes ne sont pas affichées — averti par toast).
+      expensesTruncated,
       // Choix de la serveuse attributaire (à la prise de commande et dans
       // la fenêtre « Modifier ») : admin, gérant et compte partagé Serveur.
       // La serveuse, sur son propre compte, n'ont pas ce choix.
@@ -857,16 +944,14 @@ export default function PosProvider({ staff, children }) {
         }),
 
       /** Ajout de produits à une commande déjà lancée (serveur, gérant, admin).
-       *  staff_place_order fusionne dans la commande ouverte de la table
-       *  (place_order_core : on conflict → ajout des lignes) et crée un bon
-       *  cuisine + un ticket client avec les seuls nouveaux produits (le
-       *  total client est recalculé sur toute la commande).
-       *  On NE déduit PAS le stock ici : staff_deduct_recipe déduit TOUTES
-       *  les lignes de la commande, et les premières ont déjà été déduites
-       *  à la création — les rappeler doublerait la déduction.
+       *  L'ajout vise CETTE commande exacte (orderId serveur ->
+       *  staff_add_items_to_order supposé, pos-send) — jamais la commande
+       *  ouverte de la table par fusion. Si la commande est encore locale
+       *  (en file), l'ajout attend sa synchro en file (dépendance).
+       *  Déstockage : staff_deduct_recipe supposé idempotent, rappelé par
+       *  pos-send après l'ajout comme après la création, renvois compris.
        *  Si la commande était « Prêt », elle repasse en « Attente » pour que
-       *  la cuisine prépare les nouveaux produits (place_order_core ne
-       *  remet en attente que les commandes « Servi »).
+       *  la cuisine prépare les nouveaux produits.
        *  Hors-ligne (Eod, 04/12) : même file que la création
        *  (sendOfflineOrder). Retour : { ok, queued, orderId? }. */
       addItems: (order, lines, note) =>
@@ -917,18 +1002,30 @@ export default function PosProvider({ staff, children }) {
        *  les fenêtres se ferment ; false = refusé par la validation
        *  (la fenêtre reste ouverte pour corriger). */
       payItems: async (orderId, items, payments) => {
-        // Commande encore en file hors-ligne (id local-…) : on la
-        // retrouve dans la fusion affichée. Le paiement part en file
-        // avec le client_ref de la commande ; à la synchro, la file
-        // envoie la commande d'abord (ordre d'arrivée), puis le
-        // paiement retrouve les vraies lignes serveur (pay-send).
+        // Commande encore en file hors-ligne (id local-…) ou articles
+        // ajoutés hors-ligne : le paiement dépend des entrées de file
+        // propriétaires (dependencyClientRefs) et ne part qu'après leur
+        // synchro, vers la commande EXACTE (resolvedOrderId réécrit dans
+        // la file, ou client_ref exact) — jamais une autre commande de
+        // la même table avec le même plat (pay-send, flushGeneric).
         const order =
           orders.find(o => o.id === orderId) ||
           mergePendingOrders(orders, pendingOrders, { staffName: staff?.full_name, serveuses }).find(o => o.id === orderId)
         const clientRef = newClientRef()
+        const dependencyClientRefs = paymentDependencyRefs(items, pendingOrders)
+        if (isLocalOrderId(orderId)) {
+          const ref = order?.clientRef || orderId.slice(6)
+          if (!dependencyClientRefs.includes(ref)) dependencyClientRefs.push(ref)
+        }
         const payload = {
           orderId,
           orderClientRef: isLocalOrderId(orderId) ? order?.clientRef || orderId.slice(6) : null,
+          // Id serveur exact seulement si la commande/les articles sont
+          // locaux ; un paiement normal sur commande serveur garde son
+          // chemin direct inchangé.
+          resolvedOrderId: order?.resolvedOrderId ||
+            (items.some(i => String(i.id || '').startsWith('local-')) && !isLocalOrderId(orderId) ? orderId : null),
+          dependencyClientRefs,
           tableCode: order?.tableCode || '',
           tableLabel: order?.table || order?.tableCode || '',
           byName: staff?.full_name || '',
@@ -960,10 +1057,23 @@ export default function PosProvider({ staff, children }) {
           toast(friendlyError(res.error) || 'Paiement refusé.', 'error')
           return false
         }
+        // Overlay immédiat, même si la relecture IndexedDB échoue ensuite.
+        setPendingPayments(prev => (prev.some(e => e.client_ref === clientRef) ? prev : [...prev, entry]))
         await refreshPending()
-        // Réseau coupé : on garde le paiement en file (overlay + tiroir
-        // local), il partira seul au retour du réseau.
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        // Réseau coupé, ou commande/ajout dont dépend ce paiement encore
+        // en file : on garde le paiement en file (overlay + tiroir local),
+        // la synchro enverra la commande d'abord, puis ce paiement vers
+        // elle exactement. Jamais d'envoi immédiat vers une autre commande.
+        let dependencyQueued = false
+        if (dependencyClientRefs.length) {
+          try {
+            const queuedRefs = new Set((await listGeneric()).map(e => e.client_ref))
+            dependencyQueued = dependencyClientRefs.some(ref => queuedRefs.has(ref))
+          } catch {
+            dependencyQueued = true // file illisible : on attend, on ne devine pas
+          }
+        }
+        if (dependencyQueued || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
           openCashDrawer()
           toast('Hors-ligne : paiement gardé, il partira seul dès que le réseau revient.')
           return true
@@ -1037,8 +1147,15 @@ export default function PosProvider({ staff, children }) {
         // ajouts en file). Sans ça, l'annulation visait un id local
         // inconnu de la base et ne partait pas (Eod, 20/12).
         if (isLocalOrderId(id)) {
-          const refs = cancelLocalOrderRefs(await listGeneric(), id)
-          for (const ref of refs) await removeGeneric(ref)
+          try {
+            const refs = cancelLocalOrderRefs(await listGeneric(), id)
+            for (const ref of refs) await removeGeneric(ref)
+          } catch {
+            // File illisible : on ne prétend pas annulée, l'écran garde
+            // la commande affichée (refreshPending ne l'efface pas).
+            toast('Stockage local indisponible : commande conservée à l’écran, réessayez.', 'error')
+            return false
+          }
           await refreshPending()
           toast('Commande annulée')
           return true
@@ -1060,17 +1177,28 @@ export default function PosProvider({ staff, children }) {
         // de file (quantité absolue, 0 = article retiré, entrée vide
         // retirée) — la base ne connaît pas encore cet article.
         if (String(itemId || '').startsWith('local-')) {
-          const entries = await listGeneric()
+          let entries
+          try {
+            entries = await listGeneric()
+          } catch {
+            toast('Stockage local indisponible : produit conservé à l’écran, réessayez.', 'error')
+            return false
+          }
           for (const entry of entries) {
             const payload = setLocalItemQtyPayload(entry, itemId, qty)
             if (payload === undefined) continue
-            if (payload === null) {
-              // Dernier article annulé = commande annulée : on retire
-              // aussi ses paiements / ajouts en file, sans orphelin.
-              const refs = cancelLocalOrderRefs(entries, 'local-' + entry.client_ref)
-              for (const ref of refs) await removeGeneric(ref)
-            } else {
-              await updateGeneric(entry.client_ref, { payload })
+            try {
+              if (payload === null) {
+                // Dernier article annulé = commande annulée : on retire
+                // aussi ses paiements / ajouts en file, sans orphelin.
+                const refs = cancelLocalOrderRefs(entries, 'local-' + entry.client_ref)
+                for (const ref of refs) await removeGeneric(ref)
+              } else {
+                await updateGeneric(entry.client_ref, { payload })
+              }
+            } catch {
+              toast('Stockage local indisponible : produit conservé à l’écran, réessayez.', 'error')
+              return false
             }
             await refreshPending()
             toast('Produit annulé')
@@ -1138,7 +1266,7 @@ export default function PosProvider({ staff, children }) {
         // peut pas le modifier avant la synchro — son vrai id n'existe pas.
         if (id && String(id).startsWith('local-')) {
           toast('Plat pas encore synchronisé : réessayez quand le réseau sera revenu.', 'error')
-          return
+          return false
         }
         let img = dish.img || ''
         let photoDataUrl = null
@@ -1158,7 +1286,8 @@ export default function PosProvider({ staff, children }) {
               photoDataUrl = img
               img = ''
             } else {
-              return toast('Photo refusée : ' + e.message, 'error')
+              toast('Photo refusée : ' + e.message, 'error')
+              return false
             }
           }
         }
@@ -1169,9 +1298,11 @@ export default function PosProvider({ staff, children }) {
           price: Number(dish.price),
           image_url: img || null
         }
-        await actQueued('Plat enregistré', 'dish_save',
+        return actQueued('Plat enregistré', 'dish_save',
           { ...row, id: id || null, needsPhoto: !!photoDataUrl, photoDataUrl },
-          () => id ? sb.from('menu_items').update(row).eq('id', id) : sb.from('menu_items').insert(row)
+          // Même client_ref en direct et en file (actQueued) : réponse
+          // perdue -> l'upsert de synchro retrouve ce plat, pas de doublon.
+          clientRef => id ? sb.from('menu_items').update(row).eq('id', id) : sb.from('menu_items').insert({ ...row, client_ref: clientRef })
         )
       },
 
@@ -1202,7 +1333,12 @@ export default function PosProvider({ staff, children }) {
       deleteDish: async (id) => {
         // Plat encore en file : on retire son entrée de la file.
         if (String(id || '').startsWith('local-')) {
-          await removeGeneric(String(id).slice(6))
+          try {
+            await removeGeneric(String(id).slice(6))
+          } catch {
+            toast('Stockage local indisponible : plat conservé à l’écran, réessayez.', 'error')
+            return false
+          }
           await refreshPending()
           toast('Plat supprimé')
           return true
@@ -1283,14 +1419,21 @@ export default function PosProvider({ staff, children }) {
       },
 
       addExpense: (label, amount) =>
-        actQueued('Dépense ajoutée', 'expense', { label, amount: Number(amount) }, () =>
-          sb.from('expenses').insert({ label, amount: Number(amount) })
+        actQueued('Dépense ajoutée', 'expense', { label, amount: Number(amount) }, clientRef =>
+          // Même client_ref en direct et en file (actQueued) : réponse
+          // perdue -> l'upsert de synchro retrouve cette dépense.
+          sb.from('expenses').insert({ label, amount: Number(amount), client_ref: clientRef })
         ),
 
       deleteExpense: async (id) => {
         // Dépense encore en file : on retire son entrée de la file.
         if (String(id || '').startsWith('local-')) {
-          await removeGeneric(String(id).slice(6))
+          try {
+            await removeGeneric(String(id).slice(6))
+          } catch {
+            toast('Stockage local indisponible : dépense conservée à l’écran, réessayez.', 'error')
+            return false
+          }
           await refreshPending()
           return true
         }
@@ -1299,7 +1442,7 @@ export default function PosProvider({ staff, children }) {
         )
       }
     }),
-    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince]
+    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated]
   )
 
   return <PosCtx.Provider value={api}>{children}</PosCtx.Provider>

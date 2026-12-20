@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * Actualisation automatique de l'app (demande d'Eod) : toutes les 5 s,
+ * Actualisation automatique de l'app (demande d'Eod) : toutes les 60 s,
  * demande au serveur sa version (identifiant de build). Si elle a changé —
  * nouveau déploiement — la page se recharge toute seule, même si elle
  * était ouverte depuis des heures sur une ancienne version.
@@ -29,7 +29,8 @@ export default function VersionWatcher() {
         // une vieille page en cache ne se rechargeait jamais (20/12).
         const pageBuild = process.env.NEXT_PUBLIC_BUILD_ID || ''
         if (current.current === null) current.current = pageBuild || buildId
-        if (buildId !== current.current && !window.__dugoutDraft) {
+        const draft = window.__dugoutDraft || (window.__dugoutDrafts && window.__dugoutDrafts.size > 0)
+        if (buildId !== current.current && !draft) {
           try {
             if (sessionStorage.getItem('rw-reloaded-for') === buildId) return
             sessionStorage.setItem('rw-reloaded-for', buildId)
@@ -37,11 +38,11 @@ export default function VersionWatcher() {
           window.location.reload()
         }
       } catch {
-        // Hors ligne ou serveur injoignable : on réessaie dans 5 s.
+        // Hors ligne ou serveur injoignable : on réessaie dans 60 s.
       }
     }
     check()
-    const id = setInterval(check, 5000)
+    const id = setInterval(check, 60000)
     const onVisible = () => { if (document.visibilityState === 'visible') check() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', check)

@@ -367,6 +367,8 @@ test('overlay : paidQty / Reste / Emporté à 60 / moyens par unité', () => {
   assert.equal(tot(over), 150, 'total Ridwane : 2×50 + 50')
   assert.equal(paid(over), 110)
   assert.equal(rest(over), 40, 'Reste = 150 − 110')
+  assert.equal(over.paid, 110, 'order.paid mis à jour par l’overlay (subtotal - paid = reste)')
+  assert.equal(order.paid, undefined, 'l’originale n’est pas modifiée')
   assert.equal(over.pays.length, 2)
   assert.equal(over.pays[0].amt, 60)
   assert.equal(over.pays[0].op, 'Bankily', 'libellé FR du moyen')
@@ -440,7 +442,7 @@ test('tiroir : openCashDrawer() appelle le pont local (marche hors-ligne)', asyn
 test('dispatch : routage par kind + registerOpHandler pour les phases suivantes', async () => {
   assert.equal(typeof getOpHandler('order'), 'function')
   assert.equal(typeof getOpHandler('payment'), 'function')
-  assert.equal(getOpHandler('stock_move'), null, 'pas encore de handler : les phases suivantes le brancheront')
+  assert.equal(typeof getOpHandler('stock_move'), 'function', 'stock : handler de refus, jamais un envoyeur')
   assert.equal(getOpHandler('nimporte-quoi'), null)
 
   const payServer = makePayServer()
@@ -459,15 +461,15 @@ test('dispatch : routage par kind + registerOpHandler pour les phases suivantes'
   const rUnknown = await sendOfflineOp(payServer, { client_ref: 'x', kind: 'nimporte-quoi', tries: 0, payload: {} })
   assert.deepEqual([rUnknown.ok, rUnknown.status], [false, 400])
 
-  // Une phase suivante branche son handler sans éditer dispatch.js.
+  // Le stock reste EXCLU hors-ligne : impossible de brancher un
+  // envoyeur dessus, l'entrée est refusée (500, gardée) sans aucun appel.
   let stockCalled = 0
   registerOpHandler('stock_move', async () => { stockCalled += 1; return { ok: true, status: 200 } })
-  assert.equal(typeof getOpHandler('stock_move'), 'function')
   const rStock = await sendOfflineOp(payServer, { client_ref: 'stk-1', kind: 'stock_move', tries: 0, payload: {} })
-  assert.equal(rStock.ok, true)
-  assert.equal(stockCalled, 1)
-  registerOpHandler('stock_move', undefined) // nettoyage : pas de handler
-  assert.equal(getOpHandler('stock_move'), null)
+  assert.equal(rStock.ok, false)
+  assert.equal(rStock.status, 500, 'gardé en file, jamais supprimé, jamais envoyé')
+  assert.equal(rStock.refused, true)
+  assert.equal(stockCalled, 0, 'aucun envoyeur de stock ne doit être branché')
 })
 
 test('KINDS : toute la liste prévue (phases 1 à 3)', async () => {

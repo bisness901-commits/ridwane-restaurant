@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ST_LABEL } from '@/lib/config'
+import { ST_LABEL, isRecapOrder } from '@/lib/config'
 import { usePos } from './PosProvider'
 
 function minutesSince(t) {
@@ -17,8 +17,16 @@ export default function KdsTab() {
     return () => clearInterval(id)
   }, [])
 
+  // Ni les commandes récap (impression de synthèse), ni les vieilles
+  // commandes d'un service précédent (avant 6 h, avec 4 h de grâce).
+  const serviceStart = (() => {
+    const d = new Date()
+    d.setHours(6, 0, 0, 0)
+    if (Date.now() < d.getTime()) d.setDate(d.getDate() - 1)
+    return Math.min(d.getTime(), Date.now() - 4 * 3600_000)
+  })()
   const list = orders
-    .filter(o => o.status !== 'annule' && !o.closed && o.st !== 'Servi' && o.items.length)
+    .filter(o => o.status !== 'annule' && !o.closed && o.st !== 'Servi' && o.items.length && !isRecapOrder(o) && o.t >= serviceStart)
     .sort((a, b) => a.t - b.t)
 
   // Commandes arrivées il y a moins de 2 minutes et toujours en attente :

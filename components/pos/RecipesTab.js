@@ -7,7 +7,7 @@ import { usePos } from './PosProvider'
 import { listStock } from '@/lib/api/stock'
 import {
   RECIPE_UNITS, addIngredient, listIngredients, listRecipeOptions,
-  listRecipes, safeQuery, saveRecipeLines, saveRecipeOptions, updateIngredient
+  listRecipes, safeQuery, saveRecipe, updateIngredient
 } from '@/lib/api/pilier78'
 
 const fq = n => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
@@ -74,10 +74,19 @@ export default function RecipesTab() {
 
   /** Coût unitaire « brut » d'un ingrédient : prix d'achat / quantité achetée. */
   const rawUnitCost = ing => {
-    const q = Number(ing.purchase_unit_qty || 0)
-    if (q > 0) return Number(ing.purchase_price || 0) / q
-    return 0
+    let q = Number(ing.purchase_unit_qty || 0)
+    if (!(q > 0)) return 0
+    // Prix acheté au kg / au litre, ingrédient compté en g / ml.
+    if ((ing.purchase_unit === 'kg' && ing.unit === 'g') || (ing.purchase_unit === 'L' && ing.unit === 'ml')) q *= 1000
+    if ((ing.purchase_unit === 'g' && ing.unit === 'kg') || (ing.purchase_unit === 'ml' && ing.unit === 'L')) q /= 1000
+    return Number(ing.purchase_price || 0) / q
   }
+  const costIncomplete = dishId =>
+    [...recipes.filter(r => r.menu_item_id === dishId), ...options.filter(o => o.menu_item_id === dishId && o.required)]
+      .some(r => {
+        const ing = ingById[r.ingredient_id]
+        return !ing || (!isProductIng(ing) && !(Number(ing.purchase_price) > 0))
+      })
   /** Coût d'un plat à partir de ses ingrédients NON-produits seulement
    *  (les produits sont ajoutés dans dishCost, pour éviter les cycles). */
   const rawCost = useMemo(() => {
@@ -124,23 +133,37 @@ export default function RecipesTab() {
 
   const pickDish = id => {
     setDishId(id)
-    setLines(recipes.filter(r => r.menu_item_id === id).map(r => ({ ingredient_id: r.ingredient_id, qty: String(r.qty), unit: r.unit })))
+    const merged = new Map()
+    recipes.filter(r => r.menu_item_id === id).forEach(r => {
+      const cur = merged.get(r.ingredient_id)
+      if (cur) cur.qty = String(Number(cur.qty) + Number(r.qty || 0))
+      else merged.set(r.ingredient_id, { ingredient_id: r.ingredient_id, qty: String(r.qty), unit: ingById[r.ingredient_id]?.unit || r.unit })
+    })
+    setLines([...merged.values()])
     setOpts(options.filter(o => o.menu_item_id === id).map(o => ({ label: o.label, ingredient_id: o.ingredient_id, qty: String(o.qty), required: !!o.required })))
   }
 
   const save = async () => {
     if (!dish) return toast('Choisissez un plat', 'error')
-    const cleanLines = lines.filter(l => l.ingredient_id && Number(l.qty) > 0).map(l => ({
-      ingredient_id: l.ingredient_id, qty: Number(l.qty), unit: l.unit
-    }))
-    const cleanOpts = opts.filter(o => o.label.trim() && o.ingredient_id && Number(o.qty) > 0).map(o => ({
-      label: o.label.trim(), ingredient_id: o.ingredient_id, qty: Number(o.qty), required: !!o.required
+    const parseQty = v => Number(String(v ?? '').trim().replace(',', '.'))
+    const badLines = lines.filter(l => (l.ingredient_id || String(l.qty).trim()) && !(l.ingredient_id && parseQty(l.qty) > 0))
+    const badOpts = opts.filter(o => (o.label.trim() || o.ingredient_id || String(o.qty).trim()) && !(o.label.trim() && o.ingredient_id && parseQty(o.qty) > 0))
+    if (badLines.length || badOpts.length)
+      return toast(`Fiche incomplète : ${badLines.length + badOpts.length} ligne(s) sans ingrédient ou sans quantité — complétez ou retirez-les, rien n’a été enregistré.`, 'error')
+    const merged = new Map()
+    lines.filter(l => l.ingredient_id && parseQty(l.qty) > 0).forEach(l => {
+      const cur = merged.get(l.ingredient_id)
+      if (cur) cur.qty += parseQty(l.qty)
+      else merged.set(l.ingredient_id, { ingredient_id: l.ingredient_id, qty: parseQty(l.qty), unit: ingById[l.ingredient_id]?.unit || l.unit })
+    })
+    const cleanLines = [...merged.values()]
+    const cleanOpts = opts.filter(o => o.label.trim() && o.ingredient_id && parseQty(o.qty) > 0).map(o => ({
+      label: o.label.trim(), ingredient_id: o.ingredient_id, qty: parseQty(o.qty), required: !!o.required
     }))
     setBusy(true)
-    const a = await safeQuery(() => saveRecipeLines(dish.id, cleanLines))
-    const b = a !== null ? await safeQuery(() => saveRecipeOptions(dish.id, cleanOpts)) : null
+    const a = await safeQuery(() => saveRecipe(dish.id, cleanLines, cleanOpts))
     setBusy(false)
-    if (a !== null && b !== null) {
+    if (a !== null) {
       toast('Recette enregistrée')
       load()
     }
@@ -152,10 +175,10 @@ export default function RecipesTab() {
     const row = await safeQuery(() => addIngredient({
       name: newIng.name.trim(),
       unit: newIng.unit,
-      stock_qty: Number(newIng.stock_qty || 0),
-      min_threshold: Number(newIng.min_threshold || 0),
-      purchase_price: newIng.purchase_price === '' ? null : Number(newIng.purchase_price),
-      purchase_unit_qty: Number(newIng.purchase_unit_qty || 1),
+      stock_qty: Number(String(newIng.stock_qty || 0).replace(',', '.')),
+      min_threshold: Number(String(newIng.min_threshold || 0).replace(',', '.')),
+      purchase_price: newIng.purchase_price === '' ? null : Number(String(newIng.purchase_price).replace(',', '.')),
+      purchase_unit_qty: Number(String(newIng.purchase_unit_qty || 1).replace(',', '.')),
       purchase_unit: newIng.purchase_unit
     }))
     setBusy(false)
@@ -245,20 +268,19 @@ export default function RecipesTab() {
                 Coût ingrédients : <b className="gt">{M(dishCost[dish.id] || 0)}</b>
                 {' · '}Marge : <b>{M(dish.price - (dishCost[dish.id] || 0))}</b>
                 {dish.price > 0 && <span className="mut"> ({Math.round(((dish.price - (dishCost[dish.id] || 0)) / dish.price) * 100)} %)</span>}
+                {costIncomplete(dish.id) && <div className="mt-1 font-bold" style={{ color: '#ffb347' }}>⚠ Coût incomplet : un ingrédient n’a pas de prix d’achat — la marge affichée est surestimée.</div>}
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
                   <div key={i} className="flex gap-2">
-                    <select className="inp flex-1" value={l.ingredient_id} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, ingredient_id: e.target.value } : x))}>
+                    <select className="inp flex-1" value={l.ingredient_id} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, ingredient_id: e.target.value, unit: ingById[e.target.value]?.unit || x.unit } : x))}>
                       <option value="">— Ingrédient —</option>
                       {ingredients.map(g => (
                         <option key={g.id} value={g.id}>{g.name} ({g.unit}){isProductIng(g) ? ' · produit' : ''}</option>
                       ))}
                     </select>
                     <input type="number" inputMode="decimal" className="inp" style={{ maxWidth: 100 }} placeholder="Qté" min="0" step="any" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
-                    <select className="inp" style={{ maxWidth: 80 }} value={l.unit} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))}>
-                      {RECIPE_UNITS.map(u => <option key={u}>{u}</option>)}
-                    </select>
+                    <span className="inp flex items-center justify-center" style={{ maxWidth: 80 }} title="Unité de l’ingrédient">{ingById[l.ingredient_id]?.unit || l.unit}</span>
                     <button className="btn sm red" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>×</button>
                   </div>
                 ))}
@@ -300,13 +322,16 @@ export default function RecipesTab() {
             <h3 className="serif mb-3 font-bold">Ingrédients ({ingredients.length})</h3>
             <div className="mb-3 grid gap-2 sm:grid-cols-3">
               <input className="inp" placeholder="Nom (ex. Riz, Poulet…)" value={newIng.name} onChange={e => setNewIng({ ...newIng, name: e.target.value })} />
-              <select className="inp" value={newIng.unit} onChange={e => setNewIng({ ...newIng, unit: e.target.value })}>
+              <select className="inp" value={newIng.unit} onChange={e => setNewIng({ ...newIng, unit: e.target.value, purchase_unit: e.target.value })}>
                 {RECIPE_UNITS.map(u => <option key={u}>{u}</option>)}
               </select>
               <input type="number" inputMode="decimal" className="inp" placeholder="Stock actuel" min="0" step="any" value={newIng.stock_qty} onChange={e => setNewIng({ ...newIng, stock_qty: e.target.value })} />
               <input type="number" inputMode="decimal" className="inp" placeholder="Seuil d'alerte" min="0" step="any" value={newIng.min_threshold} onChange={e => setNewIng({ ...newIng, min_threshold: e.target.value })} />
               <input type="number" inputMode="decimal" className="inp" placeholder="Prix d'achat (MRU)" min="0" step="any" value={newIng.purchase_price} onChange={e => setNewIng({ ...newIng, purchase_price: e.target.value })} />
-              <input type="number" inputMode="decimal" className="inp" placeholder="Qté achetée pour ce prix" min="1" step="any" value={newIng.purchase_unit_qty} onChange={e => setNewIng({ ...newIng, purchase_unit_qty: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Qté achetée pour ce prix" min="0" step="any" value={newIng.purchase_unit_qty} onChange={e => setNewIng({ ...newIng, purchase_unit_qty: e.target.value })} />
+              <select className="inp" value={newIng.purchase_unit} onChange={e => setNewIng({ ...newIng, purchase_unit: e.target.value })} aria-label="Unité d’achat">
+                {['g', 'kg', 'ml', 'L', 'pcs'].map(u => <option key={u} value={u}>acheté en {u}</option>)}
+              </select>
               <button className="btn gold sm:col-span-3" onClick={createIngredient} disabled={busy}>+ Créer l’ingrédient</button>
             </div>
             <div className="max-h-64 space-y-1 overflow-auto text-sm">
@@ -322,8 +347,9 @@ export default function RecipesTab() {
                   </span>
                   <button className="btn sm" onClick={() => {
                     const v = window.prompt(`Nouveau stock pour « ${g.name} » (${g.unit}) ?`, String(g.stock_qty))
-                    if (v === null || !(Number(v) >= 0)) return
-                    safeQuery(() => updateIngredient(g.id, { stock_qty: Number(v) })).then(r => r !== null && load())
+                    const nv = Number(String(v ?? '').trim().replace(',', '.'))
+                    if (v === null || !(nv >= 0)) return
+                    safeQuery(() => updateIngredient(g.id, { stock_qty: nv })).then(r => r !== null && load())
                   }}>Stock</button>
                 </div>
               ))}
@@ -381,7 +407,7 @@ export default function RecipesTab() {
                 return (
                   <div key={m.id} className="row">
                     <span className="flex-1">{m.name}</span>
-                    <span className="mut text-xs">{hasRecipe ? `coût ${M(cost)} · ` : 'sans recette · '}</span>
+                    <span className="mut text-xs">{hasRecipe ? `coût ${M(cost)}${costIncomplete(m.id) ? ' (incomplet)' : ''} · ` : 'sans recette · '}</span>
                     <b className={m.price - cost > 0 ? 'text-emerald-400' : 'text-red-300'}>{M(m.price - cost)}</b>
                   </div>
                 )

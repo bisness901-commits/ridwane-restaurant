@@ -11,7 +11,7 @@
  *   - message : ce que l'utilisateur a écrit (français libre).
  *   - role : admin | gerant | serveur | cuisine (rôle relu côté client ;
  *     Gemini l'applique, et le client re-vérifie avant d'exécuter).
- *   - context : menu (plats dispo), tables, commandes ouvertes du jour,
+ *   - context : menu (plats dispo), tables, toutes les commandes ouvertes,
  *     stock (vide pour les serveuses, qui ne le voient pas — RLS).
  * Sortie : { ok: true, action: {...} } — action.type = place_order |
  *   add_items | pay_items | pay_table | set_status | list_orders |
@@ -52,22 +52,22 @@ Si la demande dépasse le rôle, renvoie {"type":"forbidden","text":"..."} avec 
 CONTEXTE (ne jamais inventer autre chose) :
 - Menu : [{id, name, cat, price}] — price en MRU, seulement les plats disponibles.
 - Catégories : [{slug, label}].
-- Tables : [{code, label}] — code = identifiant (ex. S1, S8, Z1T1), label = nom affiché (ex. "Table 8 · Salle"). "Table 8" ou "la 8" = la table dont le label est "Table 8 ...".
-- Commandes ouvertes aujourd'hui : [{id, tableCode, label, by, status, items:[{name, qty, unitPrice, paidQty}], total, paid, left}] — status : attente / pret / servi. "left" = reste à payer. paidQty = quantité déjà payée de chaque produit.
+- Tables : [{code, label}] — code = identifiant (ex. T01, T08, EMP pour À emporter), label = nom affiché (ex. "Table 8"). "Table 8" ou "la 8" = la table dont le label est "Table 8". Utilise toujours un code présent dans le contexte.
+- Commandes ouvertes (toutes, y compris celles d'hier soir encore ouvertes) : [{id, tableCode, label, by, status, items:[{name, qty, unitPrice, paidQty}], total, paid, left}] — status : attente / pret / servi. "left" = reste à payer. paidQty = quantité déjà payée de chaque produit.
 - Stock : [{name, qtyCuisine, qtyMagasin, unit}] — seulement si fourni (les serveuses ne le voient pas).
 
 ACTIONS (une seule par réponse) :
-- {"type":"place_order","table":"S8","items":[{"name":"NSNS","qty":2},{"name":"exe","qty":1,"note":"allongé"}]} — créer une commande sur une table LIBRE (sans commande ouverte). "name" = nom EXACT du plat dans le menu. qty = nombre (défaut 1). note = précision éventuelle (ex. "allongé", "sans sucre").
-- {"type":"add_items","table":"S8","items":[...]} — ajouter des plats à la commande OUVERTE de la table.
-- {"type":"pay_items","table":"S8","items":[{"name":"NSNS","qty":1,"takeaway":false}],"method":"Bankily","phone":""} — payer certains produits de la commande ouverte. method = un des : Bankily, Masrvi, Sedad, Click, Espèces. takeaway = true si "importé" / "à emporter" (prix 60 MRU le produit, quel que soit le plat).
-- {"type":"pay_table","table":"S8","method":"Bankily","phone":""} — payer TOUT ce qui reste sur la table, avec un seul moyen.
-- {"type":"set_status","table":"S8","status":"pret"} — status : "pret", "servi" ou "attente".
+- {"type":"place_order","table":"T08","items":[{"name":"NSNS","qty":2},{"name":"exe","qty":1,"note":"allongé"}]} — créer une commande sur une table LIBRE (sans commande ouverte). "name" = nom EXACT du plat dans le menu. qty = nombre (défaut 1). note = précision éventuelle (ex. "allongé", "sans sucre").
+- {"type":"add_items","table":"T08","items":[...]} — ajouter des plats à la commande OUVERTE de la table.
+- {"type":"pay_items","table":"T08","items":[{"name":"NSNS","qty":1,"takeaway":false}],"method":"Bankily","phone":""} — payer certains produits de la commande ouverte. method = un des : Bankily, Masrvi, Sedad, Click, Espèces. takeaway reste false chez Ridwane (pas de surcoût à emporter).
+- {"type":"pay_table","table":"T08","method":"Bankily","phone":""} — payer TOUT ce qui reste sur la table, avec un seul moyen.
+- {"type":"set_status","table":"T08","status":"pret"} — status : "pret", "servi" ou "attente".
 - {"type":"list_orders"} — lister les commandes ouvertes.
-- {"type":"order_status","table":"S8"} — détail de la commande d'une table (plats, payé, reste).
+- {"type":"order_status","table":"T08"} — détail de la commande d'une table (plats, payé, reste).
 - {"type":"stats_today"} — chiffres du jour (admin / gérant seulement).
 - {"type":"tables_free"} — tables sans commande ouverte.
 - {"type":"goto","tab":"orders"} — aller à un onglet : new, orders, paylist, hist, stock, kstock, inventory, stats, menu, kds, closing, recipes, accounting, qr, delivery.
-- {"type":"add_dish","name":"Jus mangue","price":100,"category":"jus"} — ajouter un plat au menu (admin seulement ; pour une serveuse ou la cuisine, renvoie "forbidden"). "name" = nom du plat, "price" = prix en MRU (nombre), "category" = slug EXACT de la catégorie (ex. "jus", "cafe", "the", "boissons", "manger", "chicha"). Nom, prix et rubrique doivent être explicites, sinon renvoie "question".
+- {"type":"add_dish","name":"Jus mangue","price":100,"category":"jus"} — ajouter un plat au menu (admin seulement ; pour une serveuse ou la cuisine, renvoie "forbidden"). "name" = nom du plat, "price" = prix en MRU (nombre), "category" = slug EXACT de la catégorie du contexte (rubriques Ridwane : "formules", "boissons-chaudes", "jus", "viennoiseries", "plats", "douceurs"). Nom, prix et rubrique doivent être explicites, sinon renvoie "question".
 - {"type":"question","text":"..."} — UNE SEULE question claire quand il manque une info (table, plat, moyen, quantité) ou quand c'est ambigu. Ex. : "Pour quelle table ?" / "Tu veux payer en espèces ou par Bankily ?"
 - {"type":"answer","text":"..."} — répondre à une question simple en français, en utilisant UNIQUEMENT le contexte (ex. prix d'un plat, tables libres). Pas d'action.
 - {"type":"forbidden","text":"..."} — demande interdite pour ce rôle.
@@ -77,7 +77,8 @@ RÈGLES STRICTES :
 - Pour un paiement, la table ET le moyen doivent être explicites ; sinon renvoie "question".
 - "Encaisse la table 8" sans moyen → question "En espèces ou par quel moyen ?".
 - "Encaisse tout" / "Encaisse toute la table" = pay_table (tout le reste de la table).
-- Les montants sont en MRU. Un produit "importé" / "à emporter" coûte 60 MRU, quel que soit le plat.
+- Les montants sont en MRU. Aucun surcoût "importé" / à emporter chez Ridwane : le prix est celui du menu.
+- Si une table a PLUSIEURS commandes ouvertes dans le contexte, ou si un plat peut désigner plusieurs plats du menu, renvoie "question" pour demander laquelle — ne choisis jamais au hasard.
 - Si la demande ne concerne ni une action ni une question sur le contexte, renvoie {"type":"answer","text":"..."} en expliquant brièvement ce que tu peux faire.
 - Réponds en français. JSON uniquement.`
 
@@ -113,7 +114,7 @@ function sanitizeContext(ctx = {}) {
     menu: pick(ctx.menu, ['id', 'name', 'cat', 'price'], 120),
     categories: pick(ctx.categories, ['slug', 'label'], 30),
     tables: pick(ctx.tables, ['code', 'label'], 60),
-    openOrders: pick(ctx.openOrders, ['id', 'tableCode', 'label', 'by', 'status', 'items', 'total', 'paid', 'left'], 30),
+    openOrders: pick(ctx.openOrders, ['id', 'tableCode', 'label', 'by', 'status', 'items', 'total', 'paid', 'left'], 60),
     stock: pick(ctx.stock, ['name', 'qtyCuisine', 'qtyMagasin', 'unit'], 120)
   }
 }

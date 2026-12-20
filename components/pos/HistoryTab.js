@@ -238,7 +238,7 @@ export default function HistoryTab() {
         </div>
       </div>
 
-      {ticket && <TicketModal order={ticket} onClose={() => setTicket(null)} />}
+      {ticket && <TicketModal order={orders.find(o => o.id === ticket.id) || ticket} onClose={() => setTicket(null)} />}
     </div>
   )
 }
@@ -259,6 +259,14 @@ export function TicketModal({ order, onClose }) {
         <div className="bd mt-1 flex justify-between border-t pt-1 font-bold">
           <span>Total</span>
           <span>{M(order.subtotal)}</span>
+        </div>
+        <div className="mt-1 flex justify-between text-sm">
+          <span>Payé</span>
+          <span>{M(order.paid || 0)}</span>
+        </div>
+        <div className="flex justify-between text-sm font-bold">
+          <span>Reste à payer</span>
+          <span className={order.subtotal - (order.paid || 0) > 0 ? 'text-red-400' : 'gt'}>{M(Math.max(0, order.subtotal - (order.paid || 0)))}</span>
         </div>
         <div className="mut mt-1 text-xs">
           {order.pays.length ? order.pays.map(p => p.op + ' ' + M(p.amt)).join(' · ') : 'Non payé'}

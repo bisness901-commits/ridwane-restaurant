@@ -25,6 +25,9 @@ export async function middleware(request) {
      contre le scraping et les boucles d'un client défaillant. Les limites
      fines (commande, webhook, session de table) sont posées dans chaque
      route, là où le contexte métier est connu. */
+  // /api/version est interrogé toutes les 60 s par chaque appareil :
+  // hors limiteur et sans rafraîchissement de session Supabase.
+  if (pathname === '/api/version') return NextResponse.next()
   if (pathname.startsWith('/api/')) {
     const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'inconnu'
     let rl = { ok: true, retryAfter: 0 }

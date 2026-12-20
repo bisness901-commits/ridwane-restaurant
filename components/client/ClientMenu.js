@@ -10,6 +10,13 @@ import { enqueue, startAutoSync, newClientRef } from '@/lib/offline/outbox'
 
 const safeImg = u => (typeof u === 'string' && /^(https?:\/\/|data:image\/|\/produits\/|\/brand\/)/i.test(u) ? u : '')
 const TABLE_KEY = 'cc_table'
+// Mêmes plafonds que le schéma serveur (/api/orders) : 20 par ligne,
+// 30 lignes, note de 140 caractères — le panier ne promet rien que le
+// serveur refuserait en 400.
+const MAX_QTY = 20
+const MAX_LINES = 30
+const MAX_NOTE = 140
+const VALID_TABLE = /^(T(0[1-9]|1[0-9]|20)|EMP)$/
 
 function normalizeOrder(x, label) {
   if (!x) return null
@@ -45,6 +52,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState(false)
   const [noteDish, setNoteDish] = useState(null)
+  const [tablesError, setTablesError] = useState('')
 
   // Signale au surveilleur de version qu'une commande est en cours :
   // il attendra que le panier soit vide avant de recharger la page.
@@ -80,7 +88,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       if (!alive) return
       if (m.error) toast('Menu indisponible : ' + m.error.message, 'error')
       else setMenu(m.data || [])
-      if (tb.data) setTables(tb.data)
+      if (tb.error) setTablesError('Tables indisponibles : ' + tb.error.message)
+      else if (tb.data) { setTables(tb.data); setTablesError('') }
       if (cr.data) setCats(cr.data)
       setLoading(false)
     })()
@@ -102,12 +111,19 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         start = localStorage.getItem(TABLE_KEY) || ''
       } catch {}
 
+      const forgetTable = () => { try { localStorage.removeItem(TABLE_KEY) } catch {} }
       if (k) {
         const { data: info } = await sb.rpc('client_table_info', { p_token: k })
         if (!alive) return
-        if (info) {
+        if (info?.code && VALID_TABLE.test(info.code)) {
           setQrCode(info.code)
           start = info.code
+        } else {
+          // QR invalide/expiré : on efface l'ancienne table mémorisée,
+          // sinon la commande partirait sur la table d'un autre client.
+          forgetTable()
+          start = ''
+          toast('QR invalide : choisissez votre table', 'error')
         }
       } else if (sessionToken) {
         // QR de session signé : le serveur seul sait quelle table il désigne
@@ -115,15 +131,26 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           const r = await fetch('/api/table/session?s=' + encodeURIComponent(sessionToken))
           const d = await r.json()
           if (!alive) return
-          if (d?.ok && d.table) start = d.table
-          else toast(d?.message || 'QR expiré : choisissez votre table', 'error')
+          if (d?.ok && d.table && VALID_TABLE.test(d.table)) start = d.table
+          else {
+            forgetTable()
+            start = ''
+            toast(d?.message || 'QR expiré : choisissez votre table', 'error')
+          }
         } catch {
           /* hors ligne : on retombe sur le choix manuel */
         }
       } else if (t) {
-        start = t
-        setQrCode(t)
+        if (VALID_TABLE.test(t)) {
+          start = t
+          setQrCode(t)
+        } else {
+          forgetTable()
+          start = ''
+          toast('Table invalide : choisissez votre table', 'error')
+        }
       }
+      if (start && !VALID_TABLE.test(start)) { forgetTable(); start = '' }
 
       setCode(start)
     })()
@@ -155,7 +182,25 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
     return () => clearInterval(id)
   }, [code, loadOrder])
 
+  useEffect(() => {
+    if (!tables.length || !code || code === 'EMP') return
+    if (!tables.some(x => x.code === code)) {
+      try { localStorage.removeItem(TABLE_KEY) } catch {}
+      setCode('')
+      setQrCode('')
+      setConfirmation(null)
+      setOrder(null)
+      toast('Cette table n’existe plus : choisissez votre table', 'error')
+    }
+  }, [tables, code])
+
   const chooseTable = c => {
+    if (c !== code) {
+      // Changement de table : l'ancienne confirmation/commande ne doit
+      // pas rester affichée comme si elle concernait la nouvelle table.
+      setConfirmation(null)
+      setOrder(null)
+    }
     setCode(c)
     setPicker(false)
     try {
@@ -165,18 +210,23 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
 
   /* ---------------- panier ---------------- */
   const addToCart = (dish, note = '') => {
+    const cleanNote = String(note || '').trim().slice(0, MAX_NOTE)
+    const key = dish.id + '|' + cleanNote
+    const found = cart.find(i => i.key === key)
+    if (found && found.qty >= MAX_QTY) return toast('Maximum ' + MAX_QTY + ' par plat', 'error')
+    if (!found && cart.length >= MAX_LINES) return toast('Panier plein : ' + MAX_LINES + ' lignes maximum', 'error')
     setCart(prev => {
-      const key = dish.id + '|' + note
-      const found = prev.find(i => i.key === key)
-      if (found) return prev.map(i => (i.key === key ? { ...i, qty: Math.min(i.qty + 1, 99) } : i))
-      return [...prev, { key, id: dish.id, name: dish.name, price: Number(dish.price), qty: 1, note }]
+      const f = prev.find(i => i.key === key)
+      if (f) return prev.map(i => (i.key === key ? { ...i, qty: Math.min(i.qty + 1, MAX_QTY) } : i))
+      if (prev.length >= MAX_LINES) return prev
+      return [...prev, { key, id: dish.id, name: dish.name, price: Number(dish.price), qty: 1, note: cleanNote }]
     })
     toast('Ajouté : ' + dish.name)
   }
 
   const changeQty = (key, delta) =>
     setCart(prev =>
-      prev.map(i => (i.key === key ? { ...i, qty: Math.min(99, i.qty + delta) } : i)).filter(i => i.qty > 0)
+      prev.map(i => (i.key === key ? { ...i, qty: Math.min(MAX_QTY, i.qty + delta) } : i)).filter(i => i.qty > 0)
     )
 
   // Quantité d'un plat dans le panier (toutes notes confondues) — pour
@@ -230,6 +280,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
         toast(r.sent + ' commande(s) gardée(s) envoyée(s)')
         loadOrder()
       }
+      if (r.rejected) toast(r.rejected + ' commande(s) gardée(s) refusée(s) par le restaurant : rien n’a été envoyé, recomposez-la.', 'error')
+      if (r.expired) toast(r.expired + ' commande(s) gardée(s) expirée(s) (plus de 24 h) : rien n’a été envoyé.', 'error')
     })
   }, [sb, postOrder, loadOrder])
 
@@ -263,7 +315,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       }
       setCart([])
       setCartOpen(false)
-      setConfirmation({ total: Number(data.total ?? cartTotal), table: tableLabel })
+      const serverTotal = data.total ?? data.subtotal ?? data.order?.subtotal ?? data.order?.total
+      setConfirmation({ total: serverTotal == null ? null : Number(serverTotal), table: tableLabel })
       await loadOrder()
       toast('Commande validée')
     } catch {
@@ -275,6 +328,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
   }
 
   const grandTotal = cartTotal
+  // Hero = le plat « Premium » réel du menu (nom, photo, prix, rubrique).
+  const premium = menu.find(m => /premium/i.test(m.name)) || null
 
   const dishes = useMemo(() => menu.filter(m => (cat === 'Tous' || m.category_slug === cat) && (!q.trim() || m.name.toLowerCase().includes(q.trim().toLowerCase()))), [menu, cat, q])
 
@@ -371,10 +426,12 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               // puis on revient ici pour une autre rubrique avant de lancer.
               <div>
                 <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
-                <button type="button" className="rw-phone-hero" onClick={() => setCat(navCats[0]?.id || 'Tous')}>
-                  <img src="/produits/menu-premium.webp" alt="Menu Premium" width={720} height={900} fetchPriority="high" decoding="async" />
-                  <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
+                {premium && (
+                <button type="button" className="rw-phone-hero" onClick={() => setCat(premium.category_slug || navCats[0]?.id || 'Tous')}>
+                  <img src={safeImg(premium.image_url) || '/produits/menu-premium.webp'} alt={premium.name} width={720} height={900} fetchPriority="high" decoding="async" />
+                  <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>{premium.name}</b><span>{premium.description ? premium.description + ' · ' : ''}{M(premium.price)}</span></span>
                 </button>
+                )}
                 <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
                 <div className="rw-cat-row grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                   {catCards.map(c => (
@@ -538,7 +595,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               {confirmation && (
                 <div className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm">
                   <b>Commande validée ✓</b>
-                  <div className="mt-1">{confirmation.table} · Total <b className="gt">{M(confirmation.total)}</b></div>
+                  <div className="mt-1">{confirmation.table}{confirmation.total != null ? <> · Total <b className="gt">{M(confirmation.total)}</b></> : ' · Total confirmé par le restaurant'}</div>
                   <div className="mut text-xs">Votre commande est envoyée au restaurant.</div>
                   <button className="btn sm mt-2" onClick={() => setConfirmation(null)}>Nouvelle commande</button>
                 </div>
@@ -628,7 +685,8 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           current={code}
           qrCode={qrCode}
           onPick={chooseTable}
-          onClose={code ? () => setPicker(false) : null}
+          error={tablesError}
+          onClose={() => setPicker(false)}
         />
       )}
 
@@ -644,7 +702,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
             <p className="mut mb-3 text-xs">Précisez vos préférences pour ce plat.</p>
             <div className="mb-2 flex flex-wrap gap-2">
               {['Sans oignon', 'Sans piment', 'Bien cuit', 'Sauce à part'].map(o => (
-                <button key={o} className="chip" onClick={() => setNoteText(v => (v ? v + ', ' : '') + o)}>
+                <button key={o} className="chip" onClick={() => setNoteText(v => ((v ? v + ', ' : '') + o).slice(0, MAX_NOTE))}>
                   {o}
                 </button>
               ))}
@@ -654,7 +712,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               className="inp mb-3"
               placeholder="Ex. : peu de sel…"
               value={noteText}
-              maxLength={200}
+              maxLength={MAX_NOTE}
               onChange={e => setNoteText(e.target.value)}
             />
             <button
@@ -677,7 +735,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
 }
 
 /* ---------------- Choix de la table ---------------- */
-function TablePicker({ tables, current, qrCode, onPick, onClose }) {
+function TablePicker({ tables, current, qrCode, onPick, onClose, error }) {
   const numbered = tables.filter(x => x.code !== 'EMP')
   const emporter = tables.find(x => x.code === 'EMP')
 
@@ -702,6 +760,8 @@ function TablePicker({ tables, current, qrCode, onPick, onClose }) {
           )}
         </div>
 
+        {error && <p className="mb-3 text-sm" style={{ color: '#ff9a9a' }} role="alert">{error} — fermez et réessayez, ou demandez à l’équipe.</p>}
+        {!error && !tables.length && <p className="mut mb-3 text-sm">Chargement des tables… si rien ne vient, fermez et réessayez.</p>}
         <div className="grid max-h-[52vh] grid-cols-4 gap-2 overflow-auto pr-1">
           {numbered.map(x => (
             <button

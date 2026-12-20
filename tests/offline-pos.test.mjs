@@ -83,6 +83,13 @@ function makeDedupServer({ loseFirstResponse = false } = {}) {
     async rpc(fn, args) {
       calls.push({ fn, args: { ...args } })
       if (fn === 'staff_set_status' || fn === 'staff_deduct_recipe') return { data: [], error: null }
+      if (fn === 'staff_add_items_to_order') {
+        // Ajout exact sur l'orderId serveur, dédupliqué par client_ref.
+        if (applied.has(args.p_client_ref)) return { data: applied.get(args.p_client_ref), error: null }
+        applied.set(args.p_client_ref, args.p_order)
+        applications += 1
+        return { data: args.p_order, error: null }
+      }
       if (fn !== 'staff_place_order') return { data: null, error: { message: 'fonction inconnue' } }
       if (applied.has(args.p_client_ref)) return { data: applied.get(args.p_client_ref), error: null }
       const id = 'order-' + (++orderSeq)
@@ -154,15 +161,19 @@ test('retour réseau : les 5 partent, une seule fois chacune, avec le bon p_by',
   assert.equal(res.remaining, 0)
   assert.equal((await listGeneric()).length, 0)
   const placeCalls = server.calls.filter(c => c.fn === 'staff_place_order')
-  assert.equal(placeCalls.length, 5, 'un seul envoi par commande')
-  assert.equal(new Set(placeCalls.map(c => c.args.p_client_ref)).size, 5, 'un client_ref distinct par commande')
+  const addCalls = server.calls.filter(c => c.fn === 'staff_add_items_to_order')
+  assert.equal(placeCalls.length, 3, '3 nouvelles commandes via staff_place_order')
+  assert.equal(addCalls.length, 2, '2 ajouts via staff_add_items_to_order, jamais par fusion de table')
+  assert.deepEqual(addCalls.map(c => c.args.p_order).sort(), ['order-x', 'order-y'], 'ajouts sur leur orderId exact')
+  const allRefs = [...placeCalls, ...addCalls].map(c => c.args.p_client_ref)
+  assert.equal(new Set(allRefs).size, 5, 'un client_ref distinct par commande')
   const byRef = Object.fromEntries(placeCalls.map(c => [c.args.p_client_ref, c.args]))
   assert.equal(byRef['ref-s1'].p_by, undefined, 'serveuse seule : pas de p_by (commande à son nom)')
   assert.equal(byRef['ref-s2'].p_by, STAFF.rama.id, 'admin pour Rama : p_by = Rama')
   assert.equal(byRef['ref-s3'].p_by, STAFF.nene.id, 'gérant pour Néné : p_by = Néné')
   assert.equal(byRef['ref-s1'].p_ticket_printed, true, 'imprimée en local : pas de réimpression')
-  assert.equal(byRef['ref-a1'].p_ticket_printed, true)
   assert.equal(byRef['ref-s2'].p_ticket_printed, false, 'non imprimée en local : bon normal')
+  for (const c of placeCalls) assert.ok(c.args.p_created_at, 'heure de création locale envoyée (p_created_at)')
   assert.equal(server.applications, 5, 'chaque commande appliquée une seule fois côté serveur')
   await clearQueue()
 })

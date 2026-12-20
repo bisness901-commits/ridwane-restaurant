@@ -1205,13 +1205,13 @@ html{font-size:17px}
 .rw-bar{width:min(26px,44%);min-height:3px;border-radius:8px 8px 3px 3px}
 .rw-bar.a{background:linear-gradient(180deg,#159a63,#0b6b45)}
 .rw-bar.b{background:linear-gradient(180deg,#f0a3b0,#d9556a)}
-.rw-bar-label{font-size:.68rem;opacity:.7;white-space:nowrap}
+.rw-bar-label{font-size:.68rem;opacity:.7;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .rw-curve{width:100%}
 .rw-curve-line{stroke:#0b6b45}
 .rw-curve-area{fill:rgba(11,107,69,.14)}
 .rw-curve-dot{fill:#e8c552;stroke:#0b6b45;stroke-width:2}
 .rw-curve-labels{display:flex;justify-content:space-between;font-size:.68rem;opacity:.7}
-.rw-curve-labels span{flex:1;text-align:center}
+.rw-curve-labels span{flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw-hbars{display:flex;flex-direction:column;gap:11px}
 .rw-hbar-row{display:flex;align-items:center;gap:10px;font-size:.92rem}
 .rw-hbar-label{flex:0 1 38%;min-width:0}
@@ -1283,4 +1283,26 @@ body{-webkit-tap-highlight-color:transparent;overflow-wrap:break-word}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Impression Comptabilité : le bloc #print-area ci-dessus masque tout le
+   reste (visibility:hidden) ; quand AccountingTab marque le body avec
+   .printing-accounting, c'est la compta qui devient visible sur papier. */
+@media print{
+  body.printing-accounting .rw-accounting,
+  body.printing-accounting .rw-accounting *{visibility:visible}
+  body.printing-accounting .rw-accounting{position:absolute;inset:0 auto auto 0;width:100%;background:#fff!important;color:#000!important;padding:10mm}
+  body.printing-accounting .rw-accounting .no-print,
+  body.printing-accounting .rw-accounting button,
+  body.printing-accounting .rw-accounting input,
+  body.printing-accounting .rw-accounting select{display:none!important}
+  body.printing-accounting .rw-accounting .card,
+  body.printing-accounting .rw-accounting .rw-panel,
+  body.printing-accounting .rw-accounting .rw-hero{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #ccc!important;break-inside:avoid}
+  body.printing-accounting .rw-accounting .rw-hero .rw-donut-center b,
+  body.printing-accounting .rw-accounting .rw-hero .rw-donut-center small{color:#000!important}
+  body.printing-accounting .rw-accounting .mut{color:#444!important}
+  body.printing-accounting .rw-accounting .rw-bar,
+  body.printing-accounting .rw-accounting .rw-hbar-fill,
+  body.printing-accounting .rw-accounting .rw-dot{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }

@@ -41,9 +41,17 @@ export function Legend({ data, fmt }) {
   )
 }
 
+// Étiquettes d'axe espacées : au plus ~7 libellés, régulièrement répartis,
+// et le dernier seulement s'il ne colle pas au précédent.
+function showAxisLabel(i, n) {
+  if (n <= 7) return true
+  const step = Math.ceil(n / 7)
+  if (i % step === 0) return true
+  return i === n - 1 && (n - 1) % step >= Math.ceil(step / 2)
+}
+
 export function Bars({ data, fmt, height = 170 }) {
   const max = Math.max(1, ...data.map(d => Math.max(d.a || 0, d.b || 0)))
-  const step = data.length > 14 ? 5 : data.length > 8 ? 2 : 1
   return (
     <div>
       <div className="rw-bars" style={{ height }}>
@@ -53,7 +61,7 @@ export function Bars({ data, fmt, height = 170 }) {
               <div className="rw-bar a" style={{ height: ((d.a || 0) / max) * 100 + '%' }} />
               {d.b != null && <div className="rw-bar b" style={{ height: ((d.b || 0) / max) * 100 + '%' }} />}
             </div>
-            <span className="rw-bar-label">{i % step === 0 || i === data.length - 1 ? d.label : ''}</span>
+            <span className="rw-bar-label">{showAxisLabel(i, data.length) ? d.label : ''}</span>
           </div>
         ))}
       </div>
@@ -69,7 +77,6 @@ export function Curve({ data, fmt, height = 150 }) {
   const y = v => H - P - ((v - min) / (max - min || 1)) * (H - 2 * P)
   const pts = data.map((d, i) => `${x(i)},${y(d.value)}`).join(' ')
   const area = data.length ? `${P},${H - P} ${pts} ${x(data.length - 1)},${H - P}` : ''
-  const step = data.length > 14 ? 5 : data.length > 8 ? 2 : 1
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="rw-curve" style={{ height }} preserveAspectRatio="none">
@@ -77,7 +84,7 @@ export function Curve({ data, fmt, height = 150 }) {
         {pts && <polyline points={pts} fill="none" className="rw-curve-line" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />}
         {data.map((d, i) => <circle key={i} cx={x(i)} cy={y(d.value)} r="4" className="rw-curve-dot"><title>{d.label} : {fmt(d.value)}</title></circle>)}
       </svg>
-      <div className="rw-curve-labels">{data.map((d, i) => <span key={i}>{i % step === 0 || i === data.length - 1 ? d.label : ''}</span>)}</div>
+      <div className="rw-curve-labels">{data.map((d, i) => <span key={i}>{showAxisLabel(i, data.length) ? d.label : ''}</span>)}</div>
     </div>
   )
 }

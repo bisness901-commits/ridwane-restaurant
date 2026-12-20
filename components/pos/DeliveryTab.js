@@ -5,9 +5,18 @@ import { M, dt, rest, ticketNo } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import {
-  addCourier, addZone, assignCourier, listCouriers, listOrderCouriers,
+  addCourier, addZone, listCouriers, listOrderCouriers,
   listZones, safeQuery, setCourierActive, updateZone
 } from '@/lib/api/pilier78'
+import { supabaseBrowser } from '@/lib/supabase/browser'
+
+/** Tarif saisi en français : « 12,5 » accepté, vide/négatif/absurde refusé. */
+const parseFee = v => {
+  const t = String(v ?? '').trim().replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : null
+}
 
 /**
  * Livreurs & zones (Pilier 7).
@@ -55,12 +64,15 @@ export default function DeliveryTab() {
   const zoneById = useMemo(() => Object.fromEntries(zones.map(z => [z.id, z])), [zones])
   const courierById = useMemo(() => Object.fromEntries(couriers.map(c => [c.id, c])), [couriers])
 
-  /** Argent à ramener par livreur : reste espèces des commandes − frais zone. */
+  /** Argent à ramener : commandes FERMÉES, non annulées, récentes (7 j). */
   const toBringBack = useMemo(() => {
     const map = {}
+    const since = Date.now() - 7 * 24 * 3600_000
     assigns.forEach(a => {
       const o = byId[a.order_id]
-      if (!o) return
+      if (!o || !o.closed || o.status === 'annule') return
+      const when = new Date(a.assigned_at || o.t).getTime()
+      if (!(when >= since)) return
       const cashPart = o.pays.filter(p => p.op === 'Espèces').reduce((s, p) => s + p.amt, 0)
       const restCash = Math.max(0, rest(o)) + cashPart // total espèces attendu pour cette livraison
       const fee = Number(zoneById[a.zone_id]?.fee || 0)
@@ -73,9 +85,12 @@ export default function DeliveryTab() {
   }, [assigns, byId, zoneById])
 
   const createZone = async () => {
-    if (!zoneName.trim() || !(Number(zoneFee) >= 0)) return toast('Quartier et tarif requis', 'error')
+    const fee = parseFee(zoneFee)
+    if (!zoneName.trim() || fee === null) return toast('Quartier et tarif valide requis (ex. 12,5)', 'error')
+    if (zones.some(z => z.name.trim().toLowerCase() === zoneName.trim().toLowerCase()))
+      return toast('Ce quartier existe déjà', 'error')
     setBusy(true)
-    const row = await safeQuery(() => addZone({ name: zoneName, fee: zoneFee }))
+    const row = await safeQuery(() => addZone({ name: zoneName.trim(), fee }))
     setBusy(false)
     if (row) {
       toast('Zone ajoutée')
@@ -88,8 +103,8 @@ export default function DeliveryTab() {
   const editFee = async z => {
     const v = window.prompt(`Tarif de livraison pour « ${z.name} » (MRU) ?`, String(z.fee))
     if (v === null) return
-    const n = Number(v)
-    if (!(n >= 0)) return toast('Tarif invalide', 'error')
+    const n = parseFee(v)
+    if (n === null) return toast('Tarif invalide (ex. 12,5)', 'error')
     const ok = await safeQuery(() => updateZone(z.id, { fee: n }))
     if (ok !== null) {
       toast('Tarif mis à jour')
@@ -118,11 +133,36 @@ export default function DeliveryTab() {
   const assign = async () => {
     if (!selOrder || !selCourier) return toast('Choisissez une commande et un livreur', 'error')
     setBusy(true)
-    const ok = await safeQuery(() => assignCourier({ orderId: selOrder, courierId: selCourier, zoneId: selZone || null }))
+    // Réattribution : assigned_at est remis à maintenant (sinon l'ancienne
+    // date restait et faussait « à ramener » / l'ordre de la liste).
+    const ok = await safeQuery(async () => {
+      const { error } = await supabaseBrowser()
+        .from('order_courier')
+        .upsert(
+          { order_id: selOrder, courier_id: selCourier, zone_id: selZone || null, assigned_at: new Date().toISOString() },
+          { onConflict: 'order_id' }
+        )
+      if (error) throw error
+      return true
+    })
     setBusy(false)
     if (ok !== null) {
       toast('Livreur attribué')
       setSelOrder('')
+      load()
+    }
+  }
+
+  /** Retrait d'une attribution (erreur de livreur / commande annulée…). */
+  const unassign = async a => {
+    if (!window.confirm('Retirer cette attribution de livraison ?')) return
+    const ok = await safeQuery(async () => {
+      const { error } = await supabaseBrowser().from('order_courier').delete().eq('order_id', a.order_id)
+      if (error) throw error
+      return true
+    })
+    if (ok !== null) {
+      toast('Attribution retirée')
       load()
     }
   }
@@ -144,7 +184,7 @@ export default function DeliveryTab() {
           <h2 className="serif mb-3 text-xl font-bold">Quartiers & tarifs</h2>
           <div className="mb-3 flex gap-2">
             <input className="inp flex-1" placeholder="Quartier (ex. Tevragh-Zeina)" value={zoneName} onChange={e => setZoneName(e.target.value)} />
-            <input type="number" inputMode="decimal" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" min="0" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
+            <input type="text" inputMode="decimal" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
             <button className="btn gold" onClick={createZone} disabled={busy}>+ Zone</button>
           </div>
           <div className="space-y-1">
@@ -208,7 +248,7 @@ export default function DeliveryTab() {
           </select>
           <button className="btn gold" onClick={assign} disabled={busy}>Attribuer</button>
         </div>
-        <p className="mut mt-2 text-xs">« À ramener » = total espèces attendu de la livraison − frais de zone (les frais restent au livreur). Les paiements mobiles (Bankily…) arrivent directement : ils ne comptent pas dans l’argent à ramener.</p>
+        <p className="mut mt-2 text-xs">« À ramener » = espèces des livraisons fermées (non annulées, 7 derniers jours) − frais de zone (les frais restent au livreur). Les paiements mobiles (Bankily…) arrivent directement : ils ne comptent pas dans l’argent à ramener.</p>
       </div>
 
       <div className="card p-4">
@@ -224,6 +264,7 @@ export default function DeliveryTab() {
                 </span>
                 <span className="mut text-xs">{dt(a.assigned_at)}</span>
                 <b>{courierById[a.courier_id]?.name || '—'}</b>
+                <button className="btn sm red" onClick={() => unassign(a)}>Retirer</button>
               </div>
             )
           })}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dt } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import {
@@ -16,9 +16,20 @@ import {
 } from '@/lib/api/stock'
 import { usePos } from './PosProvider'
 
-const num = v => Number(String(v).replace(',', '.'))
+// Nombre saisi à la française : espaces (milliers) et virgule décimale
+// acceptés (« 1 234,5 »), point décimal aussi. Vide/invalide = NaN.
+const num = v => {
+  let t = String(v ?? '').trim().replace(/[\s\u00a0\u202f]/g, '')
+  if (!t) return NaN
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.')
+  else t = t.replace(',', '.')
+  return Number(t)
+}
+// Recherche sans accents ni casse (« cafe » trouve « Café »).
+const fold = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const fq = n => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
-const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString()
+// Jour UTC = jour de Nouakchott (GMT), pas le jour local de l'appareil.
+const sameDay = (a, b) => new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10)
 const VIEWS = [
   ['stock', 'Stock'],
   ['entree', '↓ Entrée'],
@@ -38,6 +49,7 @@ export default function StockTab() {
   const [moves, setMoves] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false) // verrou synchrone anti double-clic
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const [form, setForm] = useState({ item: '', qty: '', cost: '', party: '', note: '' })
@@ -67,7 +79,7 @@ export default function StockTab() {
   const current = byId[form.item]
   const lowCount = items.filter(i => i.is_low).length
   const outToday = moves.filter(m => m.kind === 'sortie' && sameDay(m.moved_at, Date.now())).length
-  const shown = items.filter(i => i.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = items.filter(i => fold(i.name + ' ' + (i.category || '')).includes(fold(q.trim())))
   const history = moves.filter(m => !filter || m.kind === filter)
 
   const go = (v, itemId = '') => {
@@ -76,6 +88,8 @@ export default function StockTab() {
   }
 
   const run = async (fn, okMsg) => {
+    if (busyRef.current) return false
+    busyRef.current = true
     setBusy(true)
     try {
       await fn()
@@ -86,6 +100,7 @@ export default function StockTab() {
       toast(e.message || 'Opération refusée', 'error')
       return false
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -93,8 +108,10 @@ export default function StockTab() {
   const submitIn = async () => {
     const qty = num(form.qty)
     if (!form.item || !(qty > 0)) return toast('Choisissez un article et une quantité', 'error')
+    const cost = form.cost === '' ? null : num(form.cost)
+    if (cost !== null && !(cost >= 0)) return toast('Prix unitaire invalide : un coût négatif est refusé', 'error')
     const ok = await run(
-      () => stockIn({ item: form.item, qty, unitCost: form.cost === '' ? null : num(form.cost), supplier: form.party, note: form.note }),
+      () => stockIn({ item: form.item, qty, unitCost: cost, supplier: form.party, note: form.note }),
       'Entrée enregistrée au magasin'
     )
     if (ok) setForm({ item: '', qty: '', cost: '', party: '', note: '' })
@@ -134,7 +151,10 @@ export default function StockTab() {
 
   const createItem = async () => {
     if (!nw.name.trim()) return toast("Nom de l'article requis", 'error')
-    const ok = await run(() => addStockItem({ ...nw, minQty: num(nw.minQty || 0), minCuisine: num(nw.minCuisine || 0) }), 'Article ajouté')
+    const minQty = nw.minQty === '' ? 0 : num(nw.minQty)
+    const minCuisine = nw.minCuisine === '' ? 0 : num(nw.minCuisine)
+    if (!(minQty >= 0) || !(minCuisine >= 0)) return toast('Seuil d’alerte invalide (nombre ≥ 0)', 'error')
+    const ok = await run(() => addStockItem({ ...nw, minQty, minCuisine }), 'Article ajouté')
     if (ok) {
       setNw({ name: '', unit: UNITS[0], category: '', minQty: '', minCuisine: '' })
       setAdding(false)
@@ -238,10 +258,10 @@ export default function StockTab() {
                   </div>
                 </div>
                 <div className="flex gap-1">
-                  <button className="btn sm" onClick={() => go('entree', it.id)}>↓ Entrée</button>
-                  <button className="btn sm" onClick={() => go('sortie', it.id)}>→ Cuisine</button>
-                  <button className="btn sm" onClick={() => count(it)}>Compter</button>
-                  <button className="btn sm red" onClick={() => archive(it)} aria-label={'Archiver ' + it.name}>×</button>
+                  <button className="btn sm" disabled={busy} onClick={() => go('entree', it.id)}>↓ Entrée</button>
+                  <button className="btn sm" disabled={busy} onClick={() => go('sortie', it.id)}>→ Cuisine</button>
+                  <button className="btn sm" disabled={busy} onClick={() => count(it)}>Compter</button>
+                  <button className="btn sm red" disabled={busy} onClick={() => archive(it)} aria-label={'Archiver ' + it.name}>×</button>
                 </div>
               </div>
             ))}

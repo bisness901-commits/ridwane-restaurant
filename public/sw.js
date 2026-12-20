@@ -2,15 +2,16 @@
    Stratégies :
    - navigations (pages)  : réseau d'abord, cache en secours, puis page hors-ligne
    - assets _next/static  : cache d'abord (noms hachés = immuables)
-   - images / icônes      : cache d'abord
+   - images / icônes      : cache d'abord + revalidation en arrière-plan
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-offline-v6'
+const VERSION = 'ridwane-offline-v7'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
   '/login',
+  '/pos',
   '/offline.html',
   '/manifest.webmanifest',
   '/icon-192.png',
@@ -125,7 +126,7 @@ self.addEventListener('fetch', event => {
           const preload = event.preloadResponse ? await event.preloadResponse : null
           const fresh = preload || (await fetch(req, { cache: 'no-store' }))
           const cache = await caches.open(VERSION)
-          cache.put(req, fresh.clone()).catch(() => {})
+          if (fresh.ok) cache.put(req, fresh.clone()).catch(() => {})
           return fresh
         } catch {
           const cache = await caches.open(VERSION)
@@ -141,10 +142,34 @@ self.addEventListener('fetch', event => {
     return
   }
 
-  // --- Assets statiques / images ---
+  // --- Images : cache d'abord, revalidation en arrière-plan ---
+  // (une photo de plat remplacée sous le même nom finit par se mettre à jour)
+  const isImage = /\.(?:png|jpg|jpeg|svg|webp|ico)$/.test(url.pathname)
+  if (isImage && !url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(VERSION)
+        const hit = await cache.match(req)
+        const revalidate = fetch(req)
+          .then(fresh => {
+            if (fresh.ok) cache.put(req, fresh.clone()).catch(() => {})
+            return fresh
+          })
+          .catch(() => null)
+        if (hit) {
+          event.waitUntil(revalidate)
+          return hit
+        }
+        return (await revalidate) || new Response('', { status: 504 })
+      })()
+    )
+    return
+  }
+
+  // --- Assets statiques hachés : cache d'abord (immuables) ---
   const isStatic =
     url.pathname.startsWith('/_next/static/') ||
-    /\.(?:png|jpg|jpeg|svg|webp|ico|woff2?|css|js)$/.test(url.pathname)
+    /\.(?:woff2?|css|js)$/.test(url.pathname)
 
   if (isStatic) {
     event.respondWith(

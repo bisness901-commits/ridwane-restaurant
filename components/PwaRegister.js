@@ -22,8 +22,13 @@ export default function PwaRegister() {
       // Nouveau service worker actif -> recharge une fois pour prendre
       // la nouvelle version (sinon vieux cache piégé, 20/12).
       let reloaded = false
+      // 1ère installation : pas d'ancien contrôleur -> pas de rechargement
+      // (la page vient d'être chargée, elle est déjà à jour).
+      let hadController = Boolean(navigator.serviceWorker.controller)
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloaded || window.__dugoutDraft) return
+        if (!hadController) { hadController = true; return }
+        const draft = window.__dugoutDraft || (window.__dugoutDrafts && window.__dugoutDrafts.size > 0)
+        if (reloaded || draft) return
         reloaded = true
         window.location.reload()
       })

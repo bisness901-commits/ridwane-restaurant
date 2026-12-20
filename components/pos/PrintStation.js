@@ -40,30 +40,37 @@ const dotsRow = (left, right) => (
 /** Ligne WhatsApp du ticket client (Eod, 25/11) : remplace le numéro de bon
  *  — logo WhatsApp + numéro du café. Sur thermique noir et blanc, la bulle
  *  verte sort en noir, le téléphone blanc reste visible. */
-const whatsappLine = (
+const whatsappLine = WHATSAPP_NUMBER ? (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2mm', fontSize: '13pt', fontWeight: 800 }}>
     <img src="/brand/whatsapp-logo.svg" alt="WhatsApp" style={{ width: '22px', height: '22px', display: 'block' }} />
     <span>{WHATSAPP_NUMBER}</span>
   </div>
-)
+) : null
 
 /** Pied « Paiement mobile » en bas du ticket client et du reçu (pas sur le
  *  bon cuisine) : logo Masrvi + code commerçant, code Sedad. Les codes
  *  vivent dans lib/config.js (MERCHANT_CODES). Sur thermique noir et blanc,
  *  le rond bleu du logo sort en noir — le nom reste lisible. */
-const payFooter = (
-  <>
-    <hr />
-    <div style={{ textAlign: 'center', fontSize: '10pt', fontWeight: 800 }}>Paiement mobile</div>
-    <img src="/brand/masrvi-logo.png" alt="Masrvi" style={{ width: '120px', display: 'block', margin: '2mm auto' }} />
-    <div style={{ textAlign: 'center', fontSize: '11pt' }}>
-      Masrvi : <b>{MERCHANT_CODES.masrvi}</b>
-    </div>
-    <div style={{ textAlign: 'center', fontSize: '11pt' }}>
-      Sedad : <b>{MERCHANT_CODES.sedad}</b>
-    </div>
-  </>
-)
+const payFooter =
+  MERCHANT_CODES.masrvi || MERCHANT_CODES.sedad ? (
+    <>
+      <hr />
+      <div style={{ textAlign: 'center', fontSize: '10pt', fontWeight: 800 }}>Paiement mobile</div>
+      {MERCHANT_CODES.masrvi && (
+        <>
+          <img src="/brand/masrvi-logo.png" alt="Masrvi" style={{ width: '120px', display: 'block', margin: '2mm auto' }} />
+          <div style={{ textAlign: 'center', fontSize: '11pt' }}>
+            Masrvi : <b>{MERCHANT_CODES.masrvi}</b>
+          </div>
+        </>
+      )}
+      {MERCHANT_CODES.sedad && (
+        <div style={{ textAlign: 'center', fontSize: '11pt' }}>
+          Sedad : <b>{MERCHANT_CODES.sedad}</b>
+        </div>
+      )}
+    </>
+  ) : null
 
 /** Réimprime les bons d'une commande (bouton « Bon » de la liste des commandes). */
 export async function reprintOrder(orderId) {
@@ -255,19 +262,27 @@ export default function PrintStation() {
   // table : les commandes précédentes ne s'affichent pas. Le total de
   // la soirée se sort la nuit, après la clôture. Prix repris de la
   // commande (par nom, prix unitaire du menu).
-  const clientItems = (client?.ticket?.lines || []).map(l => {
-    // La ligne du bon porte la note (« Emporté ») : on apparie sur
-    // nom + note, sinon deux lignes du même plat (sur place / emporté)
-    // prendraient le même prix — et l'Emporté sortirait à 50 au lieu de
-    // 60 MRU (Eod, 04/12). Le prix effectif est 60 pour les Emportés.
-    const match =
-      (client?.order?.items || []).find(i => i.name === l.name && (i.note || '') === (l.note || '')) ||
-      (client?.order?.items || []).find(i => i.name === l.name)
-    const price = match ? effUnitPrice(match) : 0
-    return { name: l.name, qty: Number(l.qty || 0), price, takeaway: isTakeawayNote(match?.note) }
-  }).filter(l => l.qty > 0 && l.price > 0)
-  const clientTotal = clientItems.reduce((a, l) => a + l.price * l.qty, 0)
-  const receiptTotal = (receipt?.order?.items || []).reduce((a, i) => a + effUnitPrice(i) * Number(i.qty || 0), 0)
+  const pool = (client?.order?.items || []).map(i => ({ ...i, left: Number(i.qty || 0) }))
+  const clientItems = (client?.ticket?.lines || [])
+    .map(l => {
+      // Apparier nom + note, en consommant les quantités de la commande :
+      // deux lignes du même plat ne prennent pas deux fois la même ligne.
+      const qty = Number(l.qty || 0)
+      const match =
+        pool.find(i => i.left > 0 && i.name === l.name && (i.note || '') === (l.note || '')) ||
+        pool.find(i => i.left > 0 && i.name === l.name)
+      if (match) match.left -= qty
+      const price = match ? effUnitPrice(match) : null
+      return { name: l.name, qty, price, takeaway: isTakeawayNote(match?.note || l.note) }
+    })
+    .filter(l => l.qty > 0)
+  const clientTotalIncomplete = clientItems.some(l => l.price == null)
+  const clientTotal = clientItems.reduce((a, l) => a + (l.price || 0) * l.qty, 0)
+  // Reçu : le sous-total serveur fait foi s'il existe, sinon somme des lignes.
+  const receiptTotal =
+    Number(receipt?.order?.subtotal || 0) > 0
+      ? Number(receipt.order.subtotal)
+      : (receipt?.order?.items || []).reduce((a, i) => a + effUnitPrice(i) * Number(i.qty || 0), 0)
   const receiptPaid = (receipt?.lines || []).reduce((a, l) => a + (Number(l.amount) || 0), 0)
   const receiptReste = Math.max(0, receiptTotal - receiptPaid)
   // L'ordre passé à printReceipt() est une commande mappée (lib/orders.js) :
@@ -297,9 +312,11 @@ export default function PrintStation() {
                   numéro de commande à 4 chiffres + date et heure. */}
               <div style={{ textAlign: 'center', fontSize: '11pt', fontWeight: 800 }}>BN {String(ticket.order_no ?? '').padStart(4, '0')} · {shortWhen(ticket.created_at)}</div>
               <hr />
+              <div style={{ fontSize: '14pt', fontWeight: 800 }}>Table : {ticket.table_label || '—'}</div>
               <div style={{ fontSize: '12pt' }}>
                 Serveur : <b>{ticket.by_name || '—'}</b>
               </div>
+              {ticket.note && <div style={{ fontSize: '12pt', fontWeight: 700 }}>Note : {ticket.note}</div>}
               <hr />
               {(ticket.lines || []).map((l, i) => (
                 <div key={i} style={{ marginBottom: '2mm' }}>
@@ -316,15 +333,18 @@ export default function PrintStation() {
             <>
               {logoImg('84px')}
               {whatsappLine}
+              <div style={{ textAlign: 'center', fontSize: '13pt', fontWeight: 800 }}>Table : {client.ticket?.table_label || client.order?.table_code || '—'}</div>
+              {client.ticket?.note && <div style={{ textAlign: 'center', fontSize: '11pt' }}>{client.ticket.note}</div>}
               <hr />
               {clientItems.map((l, i) => (
-                <div key={i}>{dotsRow(`${l.qty} × ${l.name}${l.takeaway ? ' (Emporté)' : ''}`, M(Number(l.price || 0) * Number(l.qty || 0)))}</div>
+                <div key={i}>{dotsRow(`${l.qty} × ${l.name}${l.takeaway ? ' (Emporté)' : ''}`, l.price == null ? 'prix ?' : M(l.price * l.qty))}</div>
               ))}
               <hr />
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14pt', fontWeight: 800 }}>
-                <span>TOTAL À PAYER</span>
+                <span>TOTAL À PAYER{clientTotalIncomplete ? ' (incomplet)' : ''}</span>
                 <span>{M(clientTotal)}</span>
               </div>
+              {clientTotalIncomplete && <div style={{ textAlign: 'center', fontSize: '10pt', fontWeight: 700 }}>Prix manquant sur une ligne : vérifier en caisse.</div>}
               <div style={{ textAlign: 'center', fontSize: '11pt', marginTop: '1mm' }}>{when(client.ticket?.created_at || new Date().toISOString())}</div>
               <hr />
               <div style={{ fontSize: '11pt' }}>

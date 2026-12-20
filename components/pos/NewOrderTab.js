@@ -96,13 +96,8 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   // Sans elle, le champ repart vide à chaque commande et il faut re-choisir la table.
   const tableFor = who => 'T01'
   const defaultTable = tables.find(t => t.code === tableFor(staff?.full_name))?.code || tables[0]?.code || ''
-  // Choisir la serveuse choisit aussi sa table (Serveuse 1 → Table 1).
-  const pickServeuse = id => {
-    setById(id)
-    const s = (pickServeuses || []).find(x => x.id === id)
-    const found = tables.find(t => t.code === tableFor(s ? s.full_name : staff?.full_name))
-    if (found) setTable(found.code)
-  }
+  // Choisir la serveuse ne change JAMAIS la table déjà choisie.
+  const pickServeuse = id => setById(id)
   useEffect(() => {
     if (!table && tables.length) setTable(defaultTable)
   }, [tables, table, defaultTable])

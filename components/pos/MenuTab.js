@@ -73,15 +73,23 @@ export default function MenuTab() {
   }
 
   const submit = async () => {
+    if (busy) return
     if (!form.name.trim() || !(Number(form.price) > 0)) return toast('Nom et prix requis', 'error')
     setBusy(true)
-    await saveDish(
-      { name: form.name.trim(), desc: form.desc.trim(), cat: form.cat, price: Number(form.price), img: form.img },
-      form.id || null
-    )
-    setBusy(false)
-    setForm(EMPTY)
-    if (fileRef.current) fileRef.current.value = ''
+    try {
+      // saveDish renvoie un booléen : on ne vide le formulaire que si
+      // l'enregistrement a réussi, sinon la saisie reste à corriger.
+      const ok = await saveDish(
+        { name: form.name.trim(), desc: form.desc.trim(), cat: form.cat, price: Number(form.price), img: form.img },
+        form.id || null
+      )
+      if (ok) {
+        setForm(EMPTY)
+        if (fileRef.current) fileRef.current.value = ''
+      }
+    } finally {
+      setBusy(false)
+    }
   }
 
   const edit = d =>
@@ -92,17 +100,33 @@ export default function MenuTab() {
       <h2 className="serif mb-3 text-xl font-bold">Menu &amp; Produits ({menu.length})</h2>
       <MenuScan
         existingCategories={categories}
+        existingItems={menu}
         saveDish={saveDish}
         onImportCategory={async cat => {
           const sb = supabaseBrowser()
           if (sb) await sb.from('categories').upsert({ slug: cat.slug, label: cat.label })
         }}
-        onImport={async items => {
+        onImport={async (items, scannedCategories = []) => {
           const sb = supabaseBrowser()
+          const labelOf = Object.fromEntries((scannedCategories || []).map(c => [c.slug, c.label]))
+          const known = new Set((categories || []).map(c => c.slug))
+          let imported = 0
+          let skipped = 0
           for (const it of items) {
-            if (sb) await sb.from('categories').upsert({ slug: it.category_slug, label: it.category_slug.replace(/-/g, ' ') })
-            await saveDish({ name: it.name, desc: it.description || '', cat: it.category_slug, price: Number(it.price), img: '' }, null)
+            // Prix strictement positif et rubrique obligatoires.
+            if (!(Number(it.price) > 0) || !it.category_slug) { skipped++; continue }
+            // Ne créer que les rubriques absentes, avec leur vrai libellé
+            // scanné : un upsert systématique écrasait le libellé existant.
+            if (sb && !known.has(it.category_slug)) {
+              const { error } = await sb.from('categories').upsert({ slug: it.category_slug, label: labelOf[it.category_slug] || it.category_slug.replace(/-/g, ' ') })
+              if (error) { skipped++; continue }
+              known.add(it.category_slug)
+            }
+            const ok = await saveDish({ name: it.name, desc: it.description || '', cat: it.category_slug, price: Number(it.price), img: '' }, null)
+            if (ok) imported++
+            else skipped++
           }
+          return { imported, skipped }
         }}
       />
 

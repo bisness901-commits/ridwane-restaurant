@@ -66,6 +66,8 @@ export default function PosApp({ onBackToMenu }) {
   const onlineOrders = orders.filter(o => o.channel === 'online' && !o.closed)
 
   const logout = async () => {
+    // Logo = déconnexion : un tap accidentel ne doit pas fermer la session.
+    if (!window.confirm('Se déconnecter et revenir au choix Admin / Serveuse ?')) return
     setBusy(true)
     try {
       sessionStorage.removeItem(APP_ENTRY_STORAGE_KEY)
@@ -75,7 +77,37 @@ export default function PosApp({ onBackToMenu }) {
     window.location.href = '/login'
   }
 
-  const visibleTabs = TABS.filter(t => can(staff?.role, t.level) && (t.key !== 'qr' || CLIENT_ORDERING))
+  const visibleTabs = TABS.filter(
+    t =>
+      can(staff?.role, t.level) &&
+      (t.key !== 'qr' || CLIENT_ORDERING) &&
+      // Cuisine : écran cuisine + stock cuisine seulement (pas Commandes,
+      // Historique ni Liste paiement, que le niveau 'g' lui ouvrait).
+      (staff?.role !== 'cuisine' || t.key === 'kds' || t.key === 'kstock')
+  )
+  const canTab = key => visibleTabs.some(t => t.key === key)
+  const firstTab = visibleTabs[0]?.key || 'orders'
+  const goTab = key => { if (canTab(key)) setTab(key) }
+  // Onglet courant hors droits du rôle (ex. cuisine sur Commandes) :
+  // retour au premier onglet autorisé.
+  useEffect(() => {
+    if (staff?.role && visibleTabs.length && !canTab(tab)) setTab(firstTab)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staff?.role, tab])
+  // Brouillon paiement : tant qu'une fenêtre Paiement est ouverte, pas de
+  // rechargement PWA/version (saisie en cours).
+  useEffect(() => {
+    const check = () => {
+      window.__dugoutDrafts = window.__dugoutDrafts || new Set()
+      const open = [...document.querySelectorAll('[role="dialog"] h3')].some(h => /^Paiement\b/.test(h.textContent || ''))
+      if (open) window.__dugoutDrafts.add('pay')
+      else window.__dugoutDrafts.delete('pay')
+    }
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(document.body, { childList: true, subtree: true })
+    return () => { mo.disconnect(); window.__dugoutDrafts?.delete('pay') }
+  }, [])
   const tabCount = key =>
     key === 'orders' && openCount ? openCount : key === 'paylist' && payLinesCount ? payLinesCount : key === 'menu' ? menu.length : 0
 
@@ -121,10 +153,10 @@ export default function PosApp({ onBackToMenu }) {
               <input type="search" enterKeyHint="search" autoComplete="off" value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
             </label>
             <ThemeToggle />
-            <button type="button" className="rw-topbtn" onClick={() => setTab('orders')} aria-label="Notifications — commandes en cours">
+            <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('orders') ? 'orders' : firstTab)} aria-label="Notifications — commandes en cours">
               🔔{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
             </button>
-            <button type="button" className="rw-topbtn" onClick={() => setTab(can(staff?.role, 'o') ? 'new' : 'orders')} aria-label="Panier — commande en cours">
+            <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('new') ? 'new' : firstTab)} aria-label="Panier — commande en cours">
               🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
             </button>
             <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
@@ -197,11 +229,11 @@ export default function PosApp({ onBackToMenu }) {
         )}
         {loading && <p className="mut">Chargement des commandes…</p>}
 
-        {tab === 'new' && can(staff?.role, 'o') && <NewOrderTab onDone={() => setTab('orders')} onNavigate={setTab} search={topQ} onSearch={setTopQ} />}
-        {tab === 'orders' && <OrdersTab />}
-        {tab === 'paylist' && <PayList />}
+        {tab === 'new' && can(staff?.role, 'o') && <NewOrderTab onDone={() => goTab('orders')} onNavigate={goTab} search={topQ} onSearch={setTopQ} />}
+        {tab === 'orders' && canTab('orders') && <OrdersTab />}
+        {tab === 'paylist' && canTab('paylist') && <PayList />}
         {tab === 'kds' && can(staff?.role, 'k') && <KdsTab />}
-        {tab === 'hist' && <HistoryTab />}
+        {tab === 'hist' && canTab('hist') && <HistoryTab />}
         {tab === 'stats' && can(staff?.role, 'a') && <StatsTab />}
         {tab === 'menu' && can(staff?.role, 'a') && <MenuTab />}
         {tab === 'stock' && can(staff?.role, 'm') && <StockTab />}
@@ -250,20 +282,24 @@ export default function PosApp({ onBackToMenu }) {
           principale en bas, panier au centre. Le panneau commande de
           droite devient accessible par le bouton central. */}
       <nav className="rw-bottomnav" aria-label="Navigation téléphone">
-        <button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => { setTab(can(staff?.role, 'o') ? 'new' : 'orders'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+        <button type="button" className={tab === firstTab ? 'on' : ''} onClick={() => { goTab(firstTab); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
           <Icon name="plate" size={21} /><span>Accueil</span>
         </button>
-        <button type="button" className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>
+        {canTab('orders') && (
+        <button type="button" className={tab === 'orders' ? 'on' : ''} onClick={() => goTab('orders')}>
           <Icon name="box" size={21} /><span>Commandes</span>
           {openCount > 0 && <span className="rw-badge">{openCount}</span>}
         </button>
-        <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => { setTab(can(staff?.role, 'o') ? 'new' : 'orders'); setTimeout(() => document.getElementById('rw-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }}>
+        )}
+        <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => { goTab(canTab('new') ? 'new' : firstTab); setTimeout(() => document.getElementById('rw-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }}>
           <span className="rw-cartbtn-ic">🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}</span><span>Panier</span>
         </button>
-        <button type="button" className={tab === 'paylist' ? 'on' : ''} onClick={() => setTab('paylist')}>
+        {canTab('paylist') && (
+        <button type="button" className={tab === 'paylist' ? 'on' : ''} onClick={() => goTab('paylist')}>
           <Icon name="chart" size={21} /><span>Paiement</span>
           {payLinesCount > 0 && <span className="rw-badge">{payLinesCount}</span>}
         </button>
+        )}
         <button type="button" className={moreOpen ? 'on' : ''} onClick={() => setMoreOpen(true)}>
           <Icon name="fork" size={21} /><span>Plus</span>
         </button>
@@ -307,7 +343,7 @@ export default function PosApp({ onBackToMenu }) {
       {/* Assistant de la caisse : petit bouton flottant, on lui écrit ce
           qu'il doit remplir (inventaire, produits…), et on vérifie juste
           après dans l'onglet — les données s'y actualisent en temps réel. */}
-      <AssistantChat onNavigate={setTab} />
+      <AssistantChat onNavigate={goTab} />
     </div>
   )
 }

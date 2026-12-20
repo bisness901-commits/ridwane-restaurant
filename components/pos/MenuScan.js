@@ -72,21 +72,43 @@ function fileToDataUrl(file) {
  *   helpers = { saveDish?, onImport?, onImportCategory?, existingCategories? }
  * Retourne { imported, skipped, newCategories }.
  */
+const normName = v => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')
+
 export async function importScannedItems(items, helpers = {}) {
-  const list = (items || []).filter(i => i?.name && Number(i?.price) >= 0)
-  if (!list.length) return { imported: 0, skipped: 0, newCategories: [] }
+  // Prix strictement positif, nom et rubrique obligatoires : le reste est
+  // ignoré (compté dans skipped), jamais importé à 0 MRU ou sans rubrique.
+  const raw = items || []
+  const seen = new Set((helpers.existingItems || []).map(i => normName(i.name) + '::' + (i.cat || i.category_slug || '')))
+  const list = []
+  let skipped = 0
+  for (const i of raw) {
+    const name = String(i?.name || '').trim()
+    const slug = String(i?.category_slug || '').trim()
+    if (!name || !slug || !(Number(i?.price) > 0)) { skipped++; continue }
+    // Doublons ignorés : même plat déjà au menu (même rubrique) ou répété
+    // dans le scan (accents/casse indifférents).
+    const key = normName(name) + '::' + slug
+    if (seen.has(key)) { skipped++; continue }
+    seen.add(key)
+    list.push({ ...i, name, category_slug: slug, price: Number(i.price) })
+  }
+  if (!list.length) return { imported: 0, skipped, newCategories: [] }
 
   if (typeof helpers.onImport === 'function') {
-    await helpers.onImport(list)
-    return { imported: list.length, skipped: 0, newCategories: [] }
+    const out = await helpers.onImport(list, helpers.categories || [])
+    if (out && typeof out === 'object') {
+      return { imported: out.imported || 0, skipped: skipped + (out.skipped || 0), newCategories: out.newCategories || [] }
+    }
+    return { imported: list.length, skipped, newCategories: [] }
   }
 
   const known = new Set((helpers.existingCategories || []).map(c => c.slug))
-  const newCategories = [...new Set(list.map(i => i.category_slug).filter(s => s && !known.has(s)))]
+  const labelOf = Object.fromEntries((helpers.categories || []).map(c => [c.slug, c.label]))
+  const newCategories = [...new Set(list.map(i => i.category_slug).filter(slug => slug && !known.has(slug)))]
   const createdCategories = []
   for (const slug of newCategories) {
     if (typeof helpers.onImportCategory === 'function') {
-      await helpers.onImportCategory({ slug, label: slug.replace(/-/g, ' ') })
+      await helpers.onImportCategory({ slug, label: labelOf[slug] || slug.replace(/-/g, ' ') })
       known.add(slug)
       createdCategories.push(slug)
     }
@@ -95,18 +117,18 @@ export async function importScannedItems(items, helpers = {}) {
   // violerait la clé étrangère menu_items -> categories : on l'ignore
   // proprement au lieu de faire échouer l'import (signalé dans le compteur).
   const importable = list.filter(i => known.has(i.category_slug))
-  const skippedUnknownCat = list.length - importable.length
+  skipped += list.length - importable.length
 
   let imported = 0
-  let skipped = skippedUnknownCat
   for (const it of importable) {
     try {
       if (typeof helpers.saveDish === 'function') {
-        await helpers.saveDish(
+        const ok = await helpers.saveDish(
           { name: it.name, desc: it.description || '', cat: it.category_slug, price: Number(it.price), img: '' },
           null
         )
-        imported++
+        if (ok) imported++
+        else skipped++
       } else {
         skipped++
       }
@@ -117,7 +139,7 @@ export async function importScannedItems(items, helpers = {}) {
   return { imported, skipped, newCategories: createdCategories }
 }
 
-export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, saveDish, onImportCategory, existingCategories = [] }) {
+export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, saveDish, onImportCategory, existingCategories = [], existingItems = [] }) {
   const fileRef = useRef(null)
   const [storedKey, setStoredKey] = useState(() => {
     try {
@@ -144,7 +166,15 @@ export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, save
       result ? [...new Set(result.items.map(i => i.category_slug).filter(s => s && !knownSlugs.has(s)))] : [],
     [result, knownSlugs]
   )
-  const zeroPrice = useMemo(() => (result ? result.items.filter(i => Number(i.price) <= 0).length : 0), [result])
+  const zeroPrice = useMemo(() => (result ? result.items.filter(i => !(Number(i.price) > 0)).length : 0), [result])
+  // Rubriques proposées par plat : celles du menu actuel + celles scannées,
+  // pour pouvoir ranger un plat scanné dans une rubrique existante.
+  const categoryOptions = useMemo(() => {
+    const map = new Map()
+    ;(existingCategories || []).forEach(c => { if (c.slug) map.set(c.slug, c.label || c.slug) })
+    ;(result?.categories || []).forEach(c => { if (c.slug && !map.has(c.slug)) map.set(c.slug, c.label || c.slug) })
+    return [...map.entries()].map(([slug, label]) => ({ slug, label }))
+  }, [existingCategories, result])
 
   const saveKey = () => {
     const k = keyInput.trim()
@@ -249,7 +279,9 @@ export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, save
         onImport,
         saveDish,
         onImportCategory,
-        existingCategories
+        existingCategories,
+        existingItems,
+        categories: result.categories
       })
       if (out.imported > 0) {
         toast(
@@ -263,7 +295,9 @@ export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, save
         if (fileRef.current) fileRef.current.value = ''
       } else {
         toast(
-          'Import impossible : aucun branchement fourni (ni onImport ni saveDish). Voir le snippet d’intégration.',
+          out.skipped
+            ? 'Aucun plat importé : ' + out.skipped + ' ignoré(s) (prix ≤ 0, rubrique manquante ou doublon déjà au menu). Corrigez puis réimportez.'
+            : 'Import impossible : aucun branchement fourni (ni onImport ni saveDish). Voir le snippet d’intégration.',
           'error'
         )
       }
@@ -377,14 +411,15 @@ export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, save
           )}
           {zeroPrice > 0 && (
             <p className="mb-2 text-xs text-amber-300">
-              {zeroPrice} plat(s) avec prix à 0 (prix illisible sur la photo) : corrigez le prix avant d’importer.
+              {zeroPrice} plat(s) sans prix positif (prix illisible sur la photo) : corrigez le prix, sinon ils seront ignorés à l’import. Les doublons déjà au menu sont aussi ignorés.
             </p>
           )}
           <div className="mb-3 max-h-80 space-y-2 overflow-auto pr-1">
             {result.items.map((it, i) => (
               <div key={i} className="grid gap-2 sm:grid-cols-[1fr_2fr_1fr_auto] sm:items-center">
-                <select className="inp" value={it.category_slug} onChange={e => setItem(i, { category_slug: e.target.value })}>
-                  {result.categories.map(c => (
+                <select className="inp" value={it.category_slug || ''} onChange={e => setItem(i, { category_slug: e.target.value })} aria-label="Rubrique du plat">
+                  <option value="">— Rubrique —</option>
+                  {categoryOptions.map(c => (
                     <option key={c.slug} value={c.slug}>
                       {c.label}
                     </option>

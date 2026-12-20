@@ -105,7 +105,31 @@ export async function POST(req) {
     return json({ error: 'order_refused', message: String(error.message || 'Commande refusée') }, 400)
   }
 
-  return json({ ok: true, order_id: result?.order_id || null, order: result?.order || null }, 200)
+  // Total SERVEUR de cette commande (confirmation client) : celui de la RPC
+  // si elle le renvoie, sinon recalculé ici aux prix relus en base — jamais
+  // le total calculé par le téléphone.
+  let total = result?.total ?? result?.subtotal ?? result?.order?.total ?? result?.order?.subtotal ?? null
+  if (total == null) {
+    const ids = [...new Set(data.items.map(i => i.menu_item_id))]
+    const { data: menu } = await sb.from('menu_items').select('id,price').in('id', ids)
+    if (menu?.length) {
+      const byId = new Map(menu.map(m => [m.id, Number(m.price || 0)]))
+      if (data.items.every(i => byId.has(i.menu_item_id))) {
+        total = data.items.reduce((a, i) => a + byId.get(i.menu_item_id) * i.qty, 0)
+      }
+    }
+  }
+  return json(
+    {
+      ok: true,
+      order_id: result?.order_id || result?.order?.id || null,
+      order: result?.order || null,
+      subtotal: total == null ? null : Number(total),
+      total: total == null ? null : Number(total),
+      duplicate: Boolean(result?.duplicate)
+    },
+    200
+  )
 }
 
 /** Circuit B : commande en ligne (livraison / à emporter). */

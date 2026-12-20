@@ -16,6 +16,11 @@ const KPI = ({ label, value, sub, tone = '' }) => (
   </div>
 )
 
+// Jour UTC = jour de Nouakchott (GMT) : périodes alignées sur minuit UTC,
+// jamais sur le fuseau de l'appareil.
+const utcDayKey = t => new Date(t).toISOString().slice(0, 10)
+const parseAmount = v => Number(String(v ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
+
 const toCsv = rows => rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n')
 
 /**
@@ -41,6 +46,8 @@ export default function AccountingTab() {
   const [label, setLabel] = useState('')
   const [amount, setAmount] = useState('')
   const [freq, setFreq] = useState('mensuel')
+  const [chargeBusy, setChargeBusy] = useState(false)
+  const [deletingCharge, setDeletingCharge] = useState(null)
 
   useEffect(() => {
     safeQuery(listFixedCharges).then(r => r && setCharges(r))
@@ -67,8 +74,11 @@ export default function AccountingTab() {
   }, [menu, recipes, options, ingById])
 
   const stats = useMemo(() => {
-    const since = period === 1 ? new Date().setHours(0,0,0,0) : Date.now() - period * 864e5
-    const realOrders = countedOrders(orders) // commande récap ouverte : pas une recette
+    const nowD = new Date()
+    const utcMidnight = Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate())
+    const since = period === 1 ? utcMidnight : utcMidnight - (period - 1) * 864e5
+    // Récap ouverte : pas une recette. Annulées exclues des paiements.
+    const realOrders = countedOrders(orders).filter(o => o.status !== 'annule')
     const pays = realOrders.flatMap(o => o.pays).filter(p => p.t >= since)
     const rev = pays.reduce((a, p) => a + p.amt, 0)
     const expVar = expenses.filter(e => e.t >= since).reduce((a, e) => a + e.p, 0)
@@ -79,7 +89,7 @@ export default function AccountingTab() {
     // Food cost des ventes de la période (lignes vendues × coût fiche).
     let foodCost = 0
     let soldQty = 0
-    realOrders.filter(o => o.status !== 'annule' && o.t >= since).forEach(o => o.items.forEach(i => {
+    realOrders.filter(o => o.t >= since).forEach(o => o.items.forEach(i => {
       soldQty += i.qty
       foodCost += i.qty * (dishCost[i.menu_item_id] || 0)
     }))
@@ -91,16 +101,17 @@ export default function AccountingTab() {
       return a + Number(l.qty) * unitCost(ing)
     }, 0)
     const nDays = period === 1 ? 7 : period
+    const seriesLabel = nDays + ' derniers jours'
     const series = [...Array(nDays)].map((_, i) => {
-      const d = new Date(); d.setDate(d.getDate() - (nDays - 1 - i))
-      const key = d.toDateString()
-      return { label: d.toLocaleDateString('fr-FR', nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }),
-        a: realOrders.flatMap(o => o.pays).filter(p => new Date(p.t).toDateString() === key).reduce((x, p) => x + p.amt, 0),
-        b: expenses.filter(e => new Date(e.t).toDateString() === key).reduce((x, e) => x + e.p, 0) }
+      const d = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate() - (nDays - 1 - i)))
+      const key = utcDayKey(d)
+      return { label: d.toLocaleDateString('fr-FR', { ...(nDays > 7 ? { day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit' }), timeZone: 'UTC' }),
+        a: realOrders.flatMap(o => o.pays).filter(p => utcDayKey(p.t) === key).reduce((x, p) => x + p.amt, 0),
+        b: expenses.filter(e => utcDayKey(e.t) === key).reduce((x, e) => x + e.p, 0) }
     })
     let cum = 0
     const curve = series.map(d => ({ label: d.label, value: (cum += d.a - d.b) }))
-    return { rev, expVar, fixedMonthly, fixedPeriod, totalExp, net, foodCost, soldQty, marginRate, dailyFixed, breakEvenDaily, lossCost, series, curve }
+    return { rev, expVar, fixedMonthly, fixedPeriod, totalExp, net, foodCost, soldQty, marginRate, dailyFixed, breakEvenDaily, lossCost, series, seriesLabel, curve }
   }, [orders, expenses, charges, losses, period, dishCost, ingById])
 
   const margins = useMemo(() => menu.map(m => {
@@ -109,14 +120,33 @@ export default function AccountingTab() {
   }).sort((a, b) => a.rate - b.rate), [menu, dishCost, recipes])
 
   const addCharge = async () => {
-    if (!label.trim() || !(Number(amount) > 0)) return toast('Libellé et montant requis', 'error')
-    const row = await safeQuery(() => addFixedCharge({ label, amount, frequency: freq }))
-    if (row) {
-      toast('Charge fixe ajoutée')
-      setLabel('')
-      setAmount('')
-      setCharges(c => [...c, row])
+    if (chargeBusy) return
+    if (!label.trim() || !(parseAmount(amount) > 0)) return toast('Libellé et montant requis', 'error')
+    setChargeBusy(true)
+    try {
+      const row = await safeQuery(() => addFixedCharge({ label: label.trim(), amount: parseAmount(amount), frequency: freq }))
+      if (row) {
+        toast('Charge fixe ajoutée')
+        setLabel('')
+        setAmount('')
+        setCharges(c => [...c, row])
+      }
+    } finally {
+      setChargeBusy(false)
     }
+  }
+
+  // Impression : globals.css ne montre que #print-area par défaut ; on
+  // marque le body le temps de l'impression pour rendre la compta visible.
+  const printAccounting = () => {
+    document.body.classList.add('printing-accounting')
+    const cleanup = () => {
+      document.body.classList.remove('printing-accounting')
+      window.removeEventListener('afterprint', cleanup)
+    }
+    window.addEventListener('afterprint', cleanup)
+    window.print()
+    setTimeout(cleanup, 1000)
   }
 
   const exportCsv = () => {
@@ -153,15 +183,15 @@ export default function AccountingTab() {
   }
 
   return (
-    <div className="rw-dash">
+    <div className="rw-dash rw-accounting">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="serif flex-1 text-xl font-bold">Comptabilité</h2>
         <SegTabs value={period} onChange={setPeriod} options={[
           { value: 1, label: "Aujourd'hui" }, { value: 7, label: '7 jours' }, { value: 30, label: '30 jours' }
         ]} />
-        <button className="btn sm" onClick={exportCsv}>Export CSV</button>
-        <button className="btn sm" onClick={exportXlsx} title="Nécessite SheetJS (non installé)">Export .xlsx</button>
-        <button className="btn sm" onClick={() => window.print()}>Imprimer / PDF</button>
+        <button className="btn sm no-print" onClick={exportCsv}>Export CSV</button>
+        <button className="btn sm no-print" onClick={exportXlsx} title="Nécessite SheetJS (non installé)">Export .xlsx</button>
+        <button className="btn sm no-print" onClick={printAccounting}>Imprimer / PDF</button>
       </div>
 
       <div className="rw-hero">
@@ -214,12 +244,12 @@ export default function AccountingTab() {
           <HBars fmt={v => M(Math.round(v))} data={[...margins].sort((a, b) => b.margin - a.margin).slice(0, 8).map(m => ({ label: m.name, sub: Math.round(m.rate * 100) + ' %', value: m.margin }))} />
         </div>
         <div className="card rw-panel">
-          <h3>Recettes &amp; dépenses par jour</h3>
+          <h3>Recettes &amp; dépenses par jour <span className="mut text-xs font-normal">({stats.seriesLabel})</span></h3>
           <Bars data={stats.series} fmt={M} />
           <div className="rw-legend-keys"><span>■ Recettes</span><span>■ Dépenses</span></div>
         </div>
         <div className="card rw-panel">
-          <h3>Bénéfice cumulé</h3>
+          <h3>Bénéfice cumulé <span className="mut text-xs font-normal">({stats.seriesLabel})</span></h3>
           <Curve data={stats.curve} fmt={M} />
         </div>
       </div>
@@ -245,7 +275,7 @@ export default function AccountingTab() {
 
         <div className="card p-4">
           <h3 className="serif mb-3 font-bold">Charges fixes (loyer, salaires, abonnements…)</h3>
-          <div className="mb-3 grid gap-2 sm:grid-cols-4">
+          <div className="no-print mb-3 grid gap-2 sm:grid-cols-4">
             <input className="inp sm:col-span-2" placeholder="Libellé (ex. Loyer)" value={label} onChange={e => setLabel(e.target.value)} />
             <input type="number" inputMode="decimal" className="inp" placeholder="Montant MRU" min="1" value={amount} onChange={e => setAmount(e.target.value)} />
             <select className="inp" value={freq} onChange={e => setFreq(e.target.value)}>
@@ -253,7 +283,7 @@ export default function AccountingTab() {
               <option value="annuel">/ an</option>
               <option value="journalier">/ jour</option>
             </select>
-            <button className="btn gold sm:col-span-4" onClick={addCharge}>+ Ajouter la charge</button>
+            <button className="btn gold sm:col-span-4" onClick={addCharge} disabled={chargeBusy}>{chargeBusy ? 'Ajout…' : '+ Ajouter la charge'}</button>
           </div>
           <div className="space-y-1 text-sm">
             {charges.map(c => (
@@ -261,9 +291,15 @@ export default function AccountingTab() {
                 <span className="flex-1">{c.label}</span>
                 <span className="mut text-xs">{c.frequency}</span>
                 <b>{M(c.amount)}</b>
-                <button className="btn sm red" onClick={async () => {
-                  const ok = await safeQuery(() => deleteFixedCharge(c.id))
-                  if (ok !== null) setCharges(cs => cs.filter(x => x.id !== c.id))
+                <button className="btn sm red no-print" disabled={deletingCharge === c.id} onClick={async () => {
+                  if (deletingCharge !== null) return
+                  setDeletingCharge(c.id)
+                  try {
+                    const ok = await safeQuery(() => deleteFixedCharge(c.id))
+                    if (ok !== null) setCharges(cs => cs.filter(x => x.id !== c.id))
+                  } finally {
+                    setDeletingCharge(null)
+                  }
                 }}>×</button>
               </div>
             ))}

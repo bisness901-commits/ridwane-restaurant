@@ -18,20 +18,24 @@ export default function QrTab() {
     setOrigin(window.location.origin)
   }, [])
 
+  // Tables actives seulement : une table désactivée ne doit ni afficher
+  // ni imprimer de QR (son lien ne doit plus circuler).
+  const activeTables = useMemo(() => (qrTables || []).filter(t => t.is_active !== false), [qrTables])
+
   const links = useMemo(() => {
     const map = {}
-    qrTables.forEach(t => {
+    activeTables.forEach(t => {
       if (t.qr_token) map[t.code] = `${origin}/?t=${t.code}&k=${t.qr_token}`
     })
     return map
-  }, [qrTables, origin])
+  }, [activeTables, origin])
 
   useEffect(() => {
     if (!origin) return
     let alive = true
     ;(async () => {
       const map = {}
-      for (const t of qrTables) {
+      for (const t of activeTables) {
         if (!t.qr_token) continue
         map[t.code] = await QRCode.toDataURL(`${origin}/?t=${t.code}&k=${t.qr_token}`, {
           margin: 1,
@@ -45,12 +49,12 @@ export default function QrTab() {
     return () => {
       alive = false
     }
-  }, [qrTables, origin])
+  }, [activeTables, origin])
 
   // tables numérotées d'abord, "À emporter" à la fin
   const ordered = useMemo(
-    () => [...qrTables].sort((a, b) => (a.code.startsWith('T') === b.code.startsWith('T') ? a.code.localeCompare(b.code) : a.code.startsWith('T') ? -1 : 1)),
-    [qrTables]
+    () => [...activeTables].sort((a, b) => (a.code.startsWith('T') === b.code.startsWith('T') ? a.code.localeCompare(b.code) : a.code.startsWith('T') ? -1 : 1)),
+    [activeTables]
   )
 
   const copy = async code => {
@@ -69,7 +73,7 @@ export default function QrTab() {
         <div>
           <h2 className="serif text-xl font-bold">QR codes des tables</h2>
           <p className="mut text-sm">
-            {qrTables.length} table(s) · un QR par table, chaque lien contient le jeton secret de la table.
+            {activeTables.length} table(s) active(s) · un QR par table, chaque lien contient le jeton secret de la table.
           </p>
         </div>
         <button className="btn gold" onClick={() => setPrinting(true)}>

@@ -7,6 +7,7 @@ import { addStockItem, listStock, stockCount, stockIn, stockOut, stockUse } from
 import { addIngredient, listIngredients, saveRecipeLines, updateIngredient } from '@/lib/api/pilier78'
 import { executeCommand, parseCommand } from '@/lib/assistant'
 import { executeAiAction } from '@/lib/lia-ai'
+import { TABS, can } from '@/lib/config'
 import { usePos } from './PosProvider'
 import { Dialog } from './OrdersTab'
 
@@ -55,6 +56,15 @@ export default function AssistantChat({ onNavigate }) {
       .catch(() => { setStock([]); setStockOk(false) })
   }, [open ])
 
+  // Brouillon Lia (message en cours, envoi, photo, question en attente) :
+  // pas de rechargement PWA/version tant qu'il n'est pas terminé.
+  useEffect(() => {
+    window.__dugoutDrafts = window.__dugoutDrafts || new Set()
+    if (input.trim() || busy || pending || photo) window.__dugoutDrafts.add('lia')
+    else window.__dugoutDrafts.delete('lia')
+    return () => window.__dugoutDrafts?.delete('lia')
+  }, [input, busy, pending, photo])
+
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
@@ -88,11 +98,10 @@ export default function AssistantChat({ onNavigate }) {
   }
 
   /** Contexte envoyé à Gemini (/api/lia) quand les règles ne comprennent
-   *  pas : menu dispo, tables, commandes ouvertes du jour, stock si visible. */
+   *  pas : menu dispo, tables, toutes les commandes ouvertes, stock si visible. */
   function buildLiaContext() {
-    const todayStr = new Date().toDateString()
     const openOrders = (orders || [])
-      .filter(o => o.status !== 'annule' && !o.closed && new Date(o.t).toDateString() === todayStr)
+      .filter(o => o.status !== 'annule' && !o.closed)
       .map(o => ({
         id: o.id, tableCode: o.tableCode, label: o.table, by: o.by, status: o.status,
         items: (o.items || []).map(i => ({ name: i.name, qty: i.qty, unitPrice: i.price, paidQty: i.paidQty })),
@@ -258,7 +267,7 @@ export default function AssistantChat({ onNavigate }) {
                 }}
               >
                 {m.text}
-                {m.goto && (
+                {m.goto && TABS.some(t => t.key === m.goto && can(staff?.role, t.level) && (staff?.role !== 'cuisine' || m.goto === 'kds' || m.goto === 'kstock')) && (
                   <div className="mt-2">
                     <button
                       className="btn sm"

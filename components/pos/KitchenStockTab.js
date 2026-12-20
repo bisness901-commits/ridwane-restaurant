@@ -1,12 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { can, dt } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { REASONS, clearStock, listMovements, listStock, stockCount, stockUse, updateStockItem } from '@/lib/api/stock'
 import { usePos } from './PosProvider'
 
-const num = v => Number(String(v).replace(',', '.'))
+// Nombre saisi à la française : espaces (milliers) et virgule décimale
+// acceptés (« 1 234,5 »), point décimal aussi. Vide/invalide = NaN.
+const num = v => {
+  let t = String(v ?? '').trim().replace(/[\s\u00a0\u202f]/g, '')
+  if (!t) return NaN
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.')
+  else t = t.replace(',', '.')
+  return Number(t)
+}
+// Recherche sans accents ni casse (« cafe » trouve « Café »).
+const fold = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const fq = n => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
 
 /**
@@ -22,6 +32,7 @@ export default function KitchenStockTab() {
   const [moves, setMoves] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false) // verrou synchrone anti double-clic
   const [q, setQ] = useState('')
   const [form, setForm] = useState(null) // { item, qty, reason, note }
 
@@ -43,6 +54,8 @@ export default function KitchenStockTab() {
   }, [load])
 
   const run = async (fn, okMsg) => {
+    if (busyRef.current) return false
+    busyRef.current = true
     setBusy(true)
     try {
       await fn()
@@ -53,6 +66,7 @@ export default function KitchenStockTab() {
       toast(e.message || 'Opération refusée', 'error')
       return false
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -90,7 +104,7 @@ export default function KitchenStockTab() {
     run(() => updateStockItem(it.id, { min_cuisine: n }), 'Seuil enregistré')
   }
 
-  const shown = items.filter(i => i.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = items.filter(i => fold(i.name).includes(fold(q.trim())))
   const inKitchen = items.filter(i => Number(i.qty_cuisine) > 0).length
   const low = items.filter(i => i.is_low_cuisine).length
 
@@ -167,10 +181,10 @@ export default function KitchenStockTab() {
                   {fq(it.qty_cuisine)} <span className="text-xs">{it.unit}</span>
                 </div>
                 <div className="flex gap-1">
-                  <button className="btn sm" onClick={() => setForm({ item: it.id, qty: '', reason: REASONS[0], note: '' })}>− Utilisé</button>
-                  <button className="btn sm" onClick={() => count(it)}>Compter</button>
+                  <button className="btn sm" disabled={busy} onClick={() => setForm({ item: it.id, qty: '', reason: REASONS[0], note: '' })}>− Utilisé</button>
+                  <button className="btn sm" disabled={busy} onClick={() => count(it)}>Compter</button>
                   {manager && (
-                    <button className="btn sm" onClick={() => threshold(it)} title="Seuil d'alerte">
+                    <button className="btn sm" disabled={busy} onClick={() => threshold(it)} title="Seuil d'alerte">
                       Seuil
                     </button>
                   )}

@@ -50,11 +50,13 @@ test('ajout en file fusionne dans la commande serveur connue', () => {
   assert.equal(o.subtotal, 880)
 })
 
+// Faux serveur : la lecture filtre par la colonne demandée (id ou
+// client_ref exacts) — jamais par table.
 const fakeSb = (serverOrders, rpcLog) => ({
   from: () => ({
     select: () => ({
-      eq: () => ({
-        order: () => ({ limit: async () => ({ data: serverOrders, error: null }) })
+      eq: (col, val) => ({
+        limit: async () => ({ data: serverOrders.filter(o => o[col] === val), error: null })
       })
     })
   }),
@@ -63,7 +65,7 @@ const fakeSb = (serverOrders, rpcLog) => ({
 
 test('synchro paiement local : retrouve les vraies lignes serveur', async () => {
   const log = []
-  const sb = fakeSb([{ id: 'srv9', table_code: 'S1', status: 'attente', closed_at: null, items: [
+  const sb = fakeSb([{ id: 'srv9', client_ref: 'dddd4444', table_code: 'S1', status: 'attente', closed_at: null, items: [
     { id: 'line1', menu_item_id: 'm-basic', qty: 1, paid_qty: 0, note: '' },
     { id: 'line2', menu_item_id: 'm-premium', qty: 2, paid_qty: 0, note: '' }
   ] }], log)
@@ -97,7 +99,7 @@ test('file complète : commande puis paiement partent dans l’ordre, une fois',
   } })
   const sent = []
   const log = []
-  const sb = fakeSb([{ id: 'srvFull', table_code: 'S1', status: 'attente', closed_at: null, items: [
+  const sb = fakeSb([{ id: 'srvFull', client_ref: 'ord-full-1', table_code: 'S1', status: 'attente', closed_at: null, items: [
     { id: 'lineFull', menu_item_id: 'm-basic', qty: 1, paid_qty: 0, note: '' }
   ] }], log)
   const r = await flushGeneric(async e => {
