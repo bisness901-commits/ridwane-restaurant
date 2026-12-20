@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'cafe-dugout-brand-v3'
+const VERSION = 'ridwane-menu-photos-v4'
 const SHELL = [
   '/',
   '/login',
@@ -18,7 +18,42 @@ const SHELL = [
   '/apple-touch-icon.png',
   '/favicon.png',
   '/brand/logo.jpg',
+  '/brand/logo-ridwane.jpg',
   '/brand/entete.jpg'
+]
+// Toutes les photos du menu, mises en cache dès l'installation (Eod, 20/12) :
+// produits + images/icônes des rubriques, pour qu'elles s'affichent hors-ligne
+// même si la rubrique n'a jamais été ouverte avec le réseau.
+const MENU_PHOTOS = [
+  '/produits/menu-basic-cafe-jus.webp',
+  '/produits/menu-basic.webp',
+  '/produits/menu-premium.webp',
+  '/produits/cafe.webp',
+  '/produits/jus.webp',
+  '/produits/croissant.webp',
+  '/produits/pain-chocolat.webp',
+  '/produits/pain-raisin.webp',
+  '/produits/pain-normal.webp',
+  '/produits/omelette.webp',
+  '/produits/oeuf.webp',
+  '/produits/crepe.webp',
+  '/produits/fondant.webp',
+  '/produits/datte.webp',
+  '/produits/miel.webp',
+  '/produits/confiture.webp',
+  '/produits/beurre.webp',
+  '/produits/yaourt.webp',
+  '/produits/salade-fruit.webp',
+  '/brand/spec-petit-dejeuner.webp',
+  '/brand/spec-formules.webp',
+  '/brand/spec-cascroute.webp',
+  '/brand/spec-snack.webp',
+  '/brand/spec-sucre.webp',
+  '/brand/ico-petit-dejeuner.webp',
+  '/brand/ico-formules.webp',
+  '/brand/ico-cascroute.webp',
+  '/brand/ico-snack.webp',
+  '/brand/ico-sucre.webp'
 ]
 
 self.addEventListener('install', event => {
@@ -27,7 +62,7 @@ self.addEventListener('install', event => {
       const cache = await caches.open(VERSION)
       // addAll échoue en bloc : on ajoute une par une pour être tolérant
       await Promise.all(
-        SHELL.map(url =>
+        [...SHELL, ...MENU_PHOTOS].map(url =>
           cache.add(new Request(url, { cache: 'reload' })).catch(() => {})
         )
       )
