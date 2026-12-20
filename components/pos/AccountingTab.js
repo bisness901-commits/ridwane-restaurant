@@ -246,7 +246,7 @@ export default function AccountingTab() {
           <h3 className="serif mb-3 font-bold">Charges fixes (loyer, salaires, abonnements…)</h3>
           <div className="mb-3 grid gap-2 sm:grid-cols-4">
             <input className="inp sm:col-span-2" placeholder="Libellé (ex. Loyer)" value={label} onChange={e => setLabel(e.target.value)} />
-            <input type="number" className="inp" placeholder="Montant MRU" min="1" value={amount} onChange={e => setAmount(e.target.value)} />
+            <input type="number" inputMode="decimal" className="inp" placeholder="Montant MRU" min="1" value={amount} onChange={e => setAmount(e.target.value)} />
             <select className="inp" value={freq} onChange={e => setFreq(e.target.value)}>
               <option value="mensuel">/ mois</option>
               <option value="annuel">/ an</option>

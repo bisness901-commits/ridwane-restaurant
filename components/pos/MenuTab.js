@@ -161,7 +161,7 @@ export default function MenuTab() {
           ))}
         </select>
         <input
-          type="number"
+          type="number" inputMode="decimal"
           className="inp"
           placeholder="Prix (MRU)"
           value={form.price}

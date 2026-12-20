@@ -392,7 +392,7 @@ export default function MenuScan({ geminiKey: geminiKeyProp = '', onImport, save
                 </select>
                 <input className="inp" value={it.name} aria-label="Nom du plat" onChange={e => setItem(i, { name: e.target.value })} />
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   className="inp"
                   value={it.price}
                   min="0"

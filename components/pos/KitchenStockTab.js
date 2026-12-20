@@ -118,7 +118,7 @@ export default function KitchenStockTab() {
         <div className="card p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="serif flex-1 text-xl font-bold">Stock Cuisine <span className="mut text-sm font-normal">(stock de travail)</span></h2>
-            <input className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} />
+            <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Rechercher un ingrédient" className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} />
             {isAdmin && (
               <button className="btn red" onClick={clearCuisine} disabled={busy}>
                 Vider la cuisine

@@ -490,7 +490,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             // puis on revient ici pour une autre rubrique avant de lancer.
             <div className="rw-menu-intro">
               <button type="button" className="rw-phone-hero" onClick={() => catCards[0] && setCat(catCards[0].slug)}>
-                <img src="/produits/menu-premium.webp" alt="Menu Premium" />
+                <img src="/produits/menu-premium.webp" alt="Menu Premium" width={720} height={900} fetchPriority="high" decoding="async" />
                 <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
               </button>
               <span className="chip" style={{fontSize:'.62rem',padding:'.1rem .5rem'}}>♛ NOTRE MENU</span><h3 className="serif mb-0 mt-0.5 text-base font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-1.5 text-xs">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>

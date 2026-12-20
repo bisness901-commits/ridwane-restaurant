@@ -492,7 +492,7 @@ export default function StatsTab() {
               maxLength={120}
             />
             <input
-              type="number"
+              type="number" inputMode="decimal"
               className="inp"
               style={{ maxWidth: 110 }}
               placeholder="MRU"

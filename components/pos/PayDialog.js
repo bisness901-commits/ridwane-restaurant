@@ -316,7 +316,7 @@ export default function PayDialog({ order, onClose }) {
             )}
             <div className="flex gap-2">
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 className="inp flex-1"
                 placeholder="Montant (MRU)"
                 min="1"

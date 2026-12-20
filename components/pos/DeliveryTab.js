@@ -144,7 +144,7 @@ export default function DeliveryTab() {
           <h2 className="serif mb-3 text-xl font-bold">Quartiers & tarifs</h2>
           <div className="mb-3 flex gap-2">
             <input className="inp flex-1" placeholder="Quartier (ex. Tevragh-Zeina)" value={zoneName} onChange={e => setZoneName(e.target.value)} />
-            <input type="number" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" min="0" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
+            <input type="number" inputMode="decimal" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" min="0" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
             <button className="btn gold" onClick={createZone} disabled={busy}>+ Zone</button>
           </div>
           <div className="space-y-1">

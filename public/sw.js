@@ -6,7 +6,8 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-menu-photos-v4'
+const VERSION = 'ridwane-mwg-v5'
+const MAX_ENTRIES = 320
 const SHELL = [
   '/',
   '/login',
@@ -76,10 +77,33 @@ self.addEventListener('activate', event => {
     (async () => {
       const keys = await caches.keys()
       await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))
+      // Navigation Preload : le réseau démarre pendant le réveil du SW.
+      if (self.registration.navigationPreload) {
+        await self.registration.navigationPreload.enable().catch(() => {})
+      }
+      await trimCache()
       await self.clients.claim()
     })()
   )
 })
+
+// Cache borné : on garde les entrées récentes, le shell/photos d'abord
+// (ils sont réinsérés à chaque install). Évite de remplir le téléphone.
+async function trimCache() {
+  try {
+    const cache = await caches.open(VERSION)
+    const keys = await cache.keys()
+    if (keys.length <= MAX_ENTRIES) return
+    const keep = new Set([...SHELL, ...MENU_PHOTOS].map(u => new URL(u, self.location.origin).href))
+    let excess = keys.length - MAX_ENTRIES
+    for (const req of keys) {
+      if (excess <= 0) break
+      if (keep.has(req.url)) continue
+      await cache.delete(req)
+      excess--
+    }
+  } catch {}
+}
 
 self.addEventListener('message', event => {
   if (event.data === 'skip-waiting') self.skipWaiting()
@@ -98,7 +122,8 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       (async () => {
         try {
-          const fresh = await fetch(req)
+          const preload = event.preloadResponse ? await event.preloadResponse : null
+          const fresh = preload || (await fetch(req))
           const cache = await caches.open(VERSION)
           cache.put(req, fresh.clone()).catch(() => {})
           return fresh

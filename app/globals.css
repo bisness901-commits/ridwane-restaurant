@@ -1,5 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap');
-
+/* Police Playfair chargée en <link> + preconnect dans app/layout.js
+   (Modern Web Guidance : pas de @import CSS, chaîne bloquante). */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -1263,4 +1263,23 @@ html[data-theme="dark"] .rw-hbar-track{background:rgba(232,197,82,.14)}
   .rw-client .rw-dish-qty{width:auto!important;flex:0 0 auto;justify-content:flex-end!important;gap:.3rem!important}
   .rw-client .rw-dish-qty .btn.qty{width:2.55rem!important;height:2.55rem!important;flex:0 0 2.55rem;padding:0!important;display:grid;place-items:center}
   .rw-client .rw-dish-qty>span{min-width:1.15rem!important}
+}
+
+/* ===== Modern Web Guidance (Google, 20/12) — invisible, design inchangé =====
+   form-factor-adaptation / responsive-design / accessibility / performance :
+   cibles tactiles 44px au doigt, titres équilibrés, focus jamais caché
+   sous la barre du bas, mouvement réduit respecté partout, pas de flash
+   de tap, images jamais plus larges que leur colonne. */
+img,video{max-inline-size:100%}
+h1,h2,h3{text-wrap:balance}
+p,li{text-wrap:pretty}
+html{scroll-padding-bottom:calc(6rem + env(safe-area-inset-bottom,0px));scroll-padding-top:5rem}
+body{-webkit-tap-highlight-color:transparent;overflow-wrap:break-word}
+@media(pointer:coarse){
+  .btn.sm{min-height:44px}
+  .rw-bottomnav button{min-height:48px}
+  select.inp,input.inp{min-height:48px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }

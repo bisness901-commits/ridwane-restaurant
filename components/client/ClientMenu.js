@@ -370,9 +370,9 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               // sur l'image, on voit tous les plats de la rubrique, on choisit,
               // puis on revient ici pour une autre rubrique avant de lancer.
               <div>
-                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
+                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
                 <button type="button" className="rw-phone-hero" onClick={() => setCat(navCats[0]?.id || 'Tous')}>
-                  <img src="/produits/menu-premium.webp" alt="Menu Premium" />
+                  <img src="/produits/menu-premium.webp" alt="Menu Premium" width={720} height={900} fetchPriority="high" decoding="async" />
                   <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
                 </button>
                 <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
@@ -412,7 +412,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               </div>
             ) : (
               <div>
-                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
+                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
                 <div className="mb-3 flex items-center gap-3">
                   <button type="button" className="btn sm" onClick={() => { setCat('Tous'); setQ('') }}>
                     ← Rubriques

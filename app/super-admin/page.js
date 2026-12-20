@@ -208,7 +208,7 @@ export default function SuperAdminPage() {
         </select>
         <input
           className="inp"
-          type="number"
+          type="number" inputMode="decimal"
           min="1"
           max="50"
           title="Appareils max"
@@ -243,7 +243,7 @@ export default function SuperAdminPage() {
               </span>
               <input
                 className="inp w-24"
-                type="number"
+                type="number" inputMode="decimal"
                 min="1"
                 max="50"
                 title="Modifier max_appareils"

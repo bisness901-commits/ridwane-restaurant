@@ -917,7 +917,7 @@ function AddItemsDialog({ order, onClose, onAdd }) {
           <OrderLines items={order.items} />
         </div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <input className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher un plat" value={q} onChange={e => setQ(e.target.value)} />
+          <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Rechercher un plat" className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher un plat" value={q} onChange={e => setQ(e.target.value)} />
         </div>
         <GlassNav
           className="mb-3"

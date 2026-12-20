@@ -42,7 +42,7 @@ export default function PwaRegister() {
       style={{ background: 'rgba(190,40,50,.95)', color: '#fff', paddingBottom: 'calc(.5rem + env(safe-area-inset-bottom))' }}
       role="status"
     >
-      Hors ligne — les commandes ne peuvent pas partir. Reconnectez-vous au réseau.
+      Hors ligne — continuez, les commandes sont gardées et partiront au retour du réseau.
     </div>
   )
 }
@@ -61,6 +61,7 @@ export function InstallButton({ className = 'btn' }) {
 
   return (
     <button
+      type="button"
       className={className}
       onClick={async () => {
         await promptInstall()

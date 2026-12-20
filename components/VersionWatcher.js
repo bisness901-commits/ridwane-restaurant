@@ -17,6 +17,7 @@ export default function VersionWatcher() {
 
   useEffect(() => {
     const check = async () => {
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return
       try {
         const res = await fetch('/api/version', { cache: 'no-store' })
         if (!res.ok) return
@@ -35,7 +36,14 @@ export default function VersionWatcher() {
     }
     check()
     const id = setInterval(check, 5000)
-    return () => clearInterval(id)
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', check)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', check)
+    }
   }, [])
 
   return null

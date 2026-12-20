@@ -255,7 +255,7 @@ export default function RecipesTab() {
                         <option key={g.id} value={g.id}>{g.name} ({g.unit}){isProductIng(g) ? ' · produit' : ''}</option>
                       ))}
                     </select>
-                    <input type="number" className="inp" style={{ maxWidth: 100 }} placeholder="Qté" min="0" step="any" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+                    <input type="number" inputMode="decimal" className="inp" style={{ maxWidth: 100 }} placeholder="Qté" min="0" step="any" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
                     <select className="inp" style={{ maxWidth: 80 }} value={l.unit} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))}>
                       {RECIPE_UNITS.map(u => <option key={u}>{u}</option>)}
                     </select>
@@ -279,7 +279,7 @@ export default function RecipesTab() {
                         <option key={g.id} value={g.id}>{g.name} ({g.unit}){isProductIng(g) ? ' · produit' : ''}</option>
                       ))}
                     </select>
-                    <input type="number" className="inp" style={{ maxWidth: 90 }} placeholder="Qté" min="0" step="any" value={o.qty} onChange={e => setOpts(os => os.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+                    <input type="number" inputMode="decimal" className="inp" style={{ maxWidth: 90 }} placeholder="Qté" min="0" step="any" value={o.qty} onChange={e => setOpts(os => os.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
                     <label className="flex items-center gap-1 text-xs">
                       <input type="checkbox" checked={o.required} onChange={e => setOpts(os => os.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} />
                       Obligatoire
@@ -303,10 +303,10 @@ export default function RecipesTab() {
               <select className="inp" value={newIng.unit} onChange={e => setNewIng({ ...newIng, unit: e.target.value })}>
                 {RECIPE_UNITS.map(u => <option key={u}>{u}</option>)}
               </select>
-              <input type="number" className="inp" placeholder="Stock actuel" min="0" step="any" value={newIng.stock_qty} onChange={e => setNewIng({ ...newIng, stock_qty: e.target.value })} />
-              <input type="number" className="inp" placeholder="Seuil d'alerte" min="0" step="any" value={newIng.min_threshold} onChange={e => setNewIng({ ...newIng, min_threshold: e.target.value })} />
-              <input type="number" className="inp" placeholder="Prix d'achat (MRU)" min="0" step="any" value={newIng.purchase_price} onChange={e => setNewIng({ ...newIng, purchase_price: e.target.value })} />
-              <input type="number" className="inp" placeholder="Qté achetée pour ce prix" min="1" step="any" value={newIng.purchase_unit_qty} onChange={e => setNewIng({ ...newIng, purchase_unit_qty: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Stock actuel" min="0" step="any" value={newIng.stock_qty} onChange={e => setNewIng({ ...newIng, stock_qty: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Seuil d'alerte" min="0" step="any" value={newIng.min_threshold} onChange={e => setNewIng({ ...newIng, min_threshold: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Prix d'achat (MRU)" min="0" step="any" value={newIng.purchase_price} onChange={e => setNewIng({ ...newIng, purchase_price: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Qté achetée pour ce prix" min="1" step="any" value={newIng.purchase_unit_qty} onChange={e => setNewIng({ ...newIng, purchase_unit_qty: e.target.value })} />
               <button className="btn gold sm:col-span-3" onClick={createIngredient} disabled={busy}>+ Créer l’ingrédient</button>
             </div>
             <div className="max-h-64 space-y-1 overflow-auto text-sm">
@@ -362,7 +362,7 @@ export default function RecipesTab() {
             <h3 className="serif mb-3 font-bold">Créer un plat / une formule</h3>
             <div className="grid gap-2 sm:grid-cols-3">
               <input className="inp" placeholder="Nom du plat" value={newDish.name} onChange={e => setNewDish({ ...newDish, name: e.target.value })} />
-              <input type="number" className="inp" placeholder="Prix (MRU)" min="1" value={newDish.price} onChange={e => setNewDish({ ...newDish, price: e.target.value })} />
+              <input type="number" inputMode="decimal" className="inp" placeholder="Prix (MRU)" min="1" value={newDish.price} onChange={e => setNewDish({ ...newDish, price: e.target.value })} />
               <select className="inp" value={newDish.cat} onChange={e => setNewDish({ ...newDish, cat: e.target.value })}>
                 <option value="">— Catégorie —</option>
                 {categories.map(c => <option key={c.slug} value={c.slug}>{c.label}</option>)}

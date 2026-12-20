@@ -118,7 +118,7 @@ export default function PosApp({ onBackToMenu }) {
             <span className="rw-loc">📍 Nouakchott, Mauritanie</span>
             <label className="rw-search">
               <span aria-hidden="true">⌕</span>
-              <input value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
+              <input type="search" enterKeyHint="search" autoComplete="off" value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
             </label>
             <ThemeToggle />
             <button type="button" className="rw-topbtn" onClick={() => setTab('orders')} aria-label="Notifications — commandes en cours">

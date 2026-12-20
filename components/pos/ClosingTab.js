@@ -134,7 +134,7 @@ export default function ClosingTab({ ownerPhone = '' }) {
 
       <div className="card space-y-2 p-4">
         <label className="mut text-xs">Montant compté (MRU) — tiroir + mobile vérifié</label>
-        <input type="number" className="inp" placeholder="Ex. 12500" min="0" value={counted} onChange={e => setCounted(e.target.value)} />
+        <input type="number" inputMode="decimal" className="inp" placeholder="Ex. 12500" min="0" value={counted} onChange={e => setCounted(e.target.value)} />
         <label className="mut text-xs">Note (justification d’écart, remarque…)</label>
         <input className="inp" placeholder="Facultatif" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
         <label className="mut text-xs">Numéro WhatsApp du propriétaire (format international sans + , ex. 2221234567)</label>
