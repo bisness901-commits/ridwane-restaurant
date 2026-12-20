@@ -803,3 +803,50 @@ body{overflow-x:clip}
 .rw-rubrique{background:rgba(255,255,255,.8)!important;border-color:rgba(220,235,225,.9)!important;box-shadow:0 14px 30px rgba(74,110,86,.08),inset 0 1px 0 #fff!important}
 .rw-bottomnav{background:rgba(255,255,255,.88)!important;border-color:rgba(220,235,225,.95)!important;box-shadow:0 16px 36px rgba(74,110,86,.12)!important}
 .rw-search,.rw-topbtn{background:rgba(255,255,255,.9)!important;border-color:rgba(220,235,225,.95)!important}
+
+/* ===== Contours liquid glass (Eod, 20/12) — réversible =====
+   Inspiration envoyée par Eod : contours fins lumineux autour des
+   cartes, boutons, panneaux et barres, blanc eau, vert doux sur blanc.
+   Un seul bloc en fin de fichier : revert ce commit pour revenir au
+   blanc pur sans contours marqués. */
+.rw-pos,.rw-client{
+  --rw-contour:rgba(255,255,255,.95);
+  --rw-contour-vert:rgba(126,192,160,.38);
+  --rw-contour-ombre:rgba(74,110,86,.14);
+}
+/* Cartes, panneaux, rubriques : double contour verre — bord blanc
+   lumineux + liseré vert doux à l'extérieur, reflet intérieur haut. */
+.rw-pos .card,.rw-client .card,.rw-cart,.rw-rubrique,.rw-banner,.rw-more-sheet{
+  border:1.5px solid var(--rw-contour)!important;
+  box-shadow:0 0 0 1px var(--rw-contour-vert),0 16px 36px var(--rw-contour-ombre),inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.55)!important;
+}
+.rw-rubrique img,.rw-banner-img>img{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+.rw-cart-line img,.rw-logo img,.rw-hello img{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--rw-contour-vert),0 6px 14px rgba(74,110,86,.18)!important}
+/* Barres : latérale, du haut, du bas — contour verre complet. */
+.rw-side{border-right:1.5px solid var(--rw-contour)!important;box-shadow:1px 0 0 var(--rw-contour-vert),14px 0 34px rgba(74,110,86,.08),inset -1px 0 0 rgba(255,255,255,.7)!important}
+.rw-top{border-bottom:1.5px solid var(--rw-contour)!important;box-shadow:0 1px 0 var(--rw-contour-vert),0 12px 28px rgba(74,110,86,.07),inset 0 1px 0 #fff!important}
+.rw-bottomnav{border:1.5px solid var(--rw-contour)!important;box-shadow:0 0 0 1px var(--rw-contour-vert),0 18px 40px rgba(74,110,86,.18),inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.5)!important}
+.rw-more-grid button{border:1.5px solid var(--rw-contour)!important;box-shadow:0 0 0 1px var(--rw-contour-vert),0 10px 22px rgba(74,110,86,.1),inset 0 1px 0 #fff!important}
+/* Boutons, champs, recherche, pastilles : contour fin lumineux. */
+.rw-pos .btn,.rw-client .btn,.rw-search,.rw-topbtn,.rw-pos .inp,.rw-client .inp,.rw-pos .chip,.rw-client .chip,.rw-pos .row,.rw-client .row{
+  border:1.5px solid var(--rw-contour)!important;
+  box-shadow:0 0 0 1px var(--rw-contour-vert),0 8px 20px rgba(74,110,86,.08),inset 0 1px 0 #fff!important;
+}
+.rw-pos .btn:hover,.rw-client .btn:hover,.rw-topbtn:hover{box-shadow:0 0 0 1px rgba(126,192,160,.55),0 10px 24px rgba(74,110,86,.12),inset 0 1px 0 #fff!important}
+.rw-pos .btn.on,.rw-pos .btn.gold,.rw-client .btn.on,.rw-client .btn.gold,.rw-confirm{
+  border:1.5px solid rgba(255,255,255,.9)!important;
+  box-shadow:0 0 0 1px rgba(126,192,160,.5),0 12px 26px rgba(126,192,160,.35),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(74,110,86,.18)!important;
+}
+.rw-nav button{border:1.5px solid transparent}
+.rw-nav button:hover{border-color:var(--rw-contour);box-shadow:0 0 0 1px var(--rw-contour-vert),inset 0 1px 0 #fff}
+.rw-nav button.on{border-color:rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(126,192,160,.5),0 10px 22px rgba(126,192,160,.35),inset 0 1px 0 rgba(255,255,255,.95)}
+.rw-bottomnav button.on::before{box-shadow:0 0 8px rgba(217,180,63,.65)}
+.rw-cartbtn-ic{border:1.5px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(126,192,160,.5),0 12px 24px rgba(126,192,160,.4),0 0 0 5px rgba(255,255,255,.8),inset 0 1px 0 rgba(255,255,255,.95)!important}
+.rw-qty{border:1.5px solid var(--rw-contour);box-shadow:0 0 0 1px var(--rw-contour-vert),inset 0 1px 0 #fff}
+.rw-qty button{box-shadow:0 2px 8px rgba(74,110,86,.14),inset 0 1px 0 #fff}
+.rw-user,.rw-premium{border:1.5px solid var(--rw-contour)!important;box-shadow:0 0 0 1px var(--rw-contour-vert),inset 0 1px 0 #fff!important}
+.rw-pos .inp:focus,.rw-client .inp:focus,.rw-search:focus-within{border-color:#fff!important;box-shadow:0 0 0 2px rgba(126,192,160,.55),0 10px 24px rgba(74,110,86,.12),inset 0 1px 0 #fff!important;outline:none}
+/* Impression : aucun contour verre sur papier. */
+@media print{
+  .rw-pos .card,.rw-client .card,.rw-cart,.rw-rubrique,.rw-pos .btn,.rw-client .btn{box-shadow:none!important}
+}
