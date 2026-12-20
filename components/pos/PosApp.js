@@ -128,7 +128,7 @@ export default function PosApp({ onBackToMenu }) {
               🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
             </button>
             <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
-            <span className="flex items-center gap-2">
+            <span className="rw-syncwrap flex items-center gap-2">
               {offlineSince !== null && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● Hors-ligne — données de {snapshotAge(offlineSince).hhmm}

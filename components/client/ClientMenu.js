@@ -333,7 +333,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               <div className="mut text-xs">{BRAND.tag}</div>
             </div>
           </a>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="rw-client-topactions flex flex-wrap items-center gap-2">
             <ThemeToggle />
             <button className="btn on" onClick={() => setPicker(true)} title="Changer de table">
               <Icon name="table" size={14} /> {tableLabel} ▾

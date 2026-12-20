@@ -1231,3 +1231,36 @@ html[data-theme="dark"] .rw-hbar-track{background:rgba(232,197,82,.14)}
   .rw-panel{padding:14px}
   .rw-donut-wrap{justify-content:center}
 }
+
+/* Téléphone, captures Eod 20/12 : bouton sombre + Synchronisé en
+   haut à droite au fond, rien coupé ; nombre produit − 1 + entier
+   dans la carte (la rangée actions repassée en ligne gardait le
+   sélecteur quantité à 100% de large, il débordait de la carte). */
+@media(max-width:767px){
+  .rw-pos,.rw-client{overflow-x:clip;max-width:100vw}
+  .rw-main{min-width:0}
+  /* POS : ☰ à gauche, sombre + Synchronisé collés à droite, recherche dessous */
+  .rw-pos .rw-top{flex-wrap:wrap;max-width:100vw;box-sizing:border-box;padding:.55rem .7rem;gap:.45rem}
+  .rw-pos .rw-top .rw-themebtn{margin-left:auto;flex:0 0 auto;min-height:42px;padding:.45rem .6rem}
+  .rw-pos .rw-syncwrap{flex:0 1 auto;min-width:0;justify-content:flex-end}
+  .rw-pos .rw-syncwrap>span{max-width:100%}
+  .rw-pos .rw-syncwrap>span>span{white-space:nowrap;font-size:.7rem!important;padding:.32rem .55rem!important}
+  .rw-pos .rw-search{order:5;flex:1 1 100%;min-width:0}
+  /* Client : logo à gauche, sombre + table en haut à droite, une ligne */
+  .rw-client .bar>div{flex-wrap:nowrap!important;padding:.6rem .8rem!important;gap:.5rem!important;max-width:100vw;box-sizing:border-box}
+  .rw-client-logo{min-width:0;flex:0 1 auto}
+  .rw-client-logo>div{min-width:0}
+  .rw-client-logo .serif{font-size:1.05rem!important;white-space:nowrap}
+  .rw-client-logo .mut{display:none}
+  .rw-client-topactions{margin-left:auto;flex:0 0 auto;flex-wrap:nowrap!important;gap:.45rem!important}
+  .rw-client-topactions .rw-themebtn{min-height:42px;padding:.45rem .6rem;flex:0 0 auto}
+  .rw-client-topactions .btn{white-space:nowrap;min-height:42px;padding:.5rem .7rem!important;font-size:.88rem}
+  /* Carte produit : − nombre + entièrement visibles */
+  .rw-client .rw-dish{min-width:0}
+  .rw-client .rw-dish-body{min-width:0}
+  .rw-client .rw-dish-actions{gap:.4rem!important;min-width:0}
+  .rw-client .rw-dish-note{flex:0 1 auto;min-width:0;line-height:1.15}
+  .rw-client .rw-dish-qty{width:auto!important;flex:0 0 auto;justify-content:flex-end!important;gap:.3rem!important}
+  .rw-client .rw-dish-qty .btn.qty{width:2.55rem!important;height:2.55rem!important;flex:0 0 2.55rem;padding:0!important;display:grid;place-items:center}
+  .rw-client .rw-dish-qty>span{min-width:1.15rem!important}
+}
