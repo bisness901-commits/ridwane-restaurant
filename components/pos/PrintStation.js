@@ -15,11 +15,11 @@ const when = t =>
 const shortWhen = t =>
   new Date(t).toLocaleString('fr-FR', { timeZone: 'Africa/Nouakchott', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-/** Logo rond du café, coins transparents (public/brand/logo-print.png) :
+/** Logo rond du café, coins transparents (public/brand/logo-print.webp) :
  *  sur une thermique 80 mm, le carré vert foncé sortirait en gros bloc
  *  noir — la découpe ronde ne garde que le badge. */
 const logoImg = w => (
-  <img src="/brand/logo-print.png" alt="Ridwane Restaurant" style={{ width: w, height: w, display: 'block', margin: '8px auto' }} />
+  <img src="/brand/logo-print.webp" alt="Ridwane Restaurant" style={{ width: w, height: w, display: 'block', margin: '8px auto' }} />
 )
 /** Ligne « étiquette … valeur » (détails du reçu, style OPay). */
 const row = (label, value, bold) => (
@@ -58,7 +58,7 @@ const payFooter =
       <div style={{ textAlign: 'center', fontSize: '10pt', fontWeight: 800 }}>Paiement mobile</div>
       {MERCHANT_CODES.masrvi && (
         <>
-          <img src="/brand/masrvi-logo.png" alt="Masrvi" style={{ width: '120px', display: 'block', margin: '2mm auto' }} />
+          <img src="/brand/masrvi-logo.webp" alt="Masrvi" style={{ width: '120px', display: 'block', margin: '2mm auto' }} />
           <div style={{ textAlign: 'center', fontSize: '11pt' }}>
             Masrvi : <b>{MERCHANT_CODES.masrvi}</b>
           </div>
@@ -128,20 +128,21 @@ export function printLocalTicket(ticket, order) {
   window.dispatchEvent(new CustomEvent('dugout:print-local', { detail: { ticket, order } }))
 }
 
-/** Récupère les lignes avec prix d'une commande (vue v_orders_full), pour le ticket client. */
-async function fetchOrderForClientTicket(ticket) {
-  if (!ticket?.order_no) return null
+/** Récupère en UNE requête les lignes avec prix des commandes (vue
+ *  v_orders_full), pour les tickets clients — avant : une requête par bon. */
+async function fetchOrdersForClientTickets(tickets) {
+  const nos = [...new Set((tickets || []).map(t => t?.order_no).filter(Boolean))]
+  if (!nos.length) return new Map()
   try {
     const sb = supabaseBrowser()
     const { data, error } = await sb
       .from('v_orders_full')
       .select('order_no,subtotal,items,table_code,created_by_name')
-      .eq('order_no', ticket.order_no)
-      .maybeSingle()
-    if (error || !data) return null
-    return data
+      .in('order_no', nos)
+    if (error || !data) return new Map()
+    return new Map(data.map(o => [o.order_no, o]))
   } catch {
-    return null
+    return new Map()
   }
 }
 
@@ -256,10 +257,11 @@ export default function PrintStation({ role = '' }) {
     }
     const onBon = async e => {
       if (!guard()) return
+      const orders = await fetchOrdersForClientTickets(e.detail || [])
       for (const t of e.detail || []) {
         const key = t?.id && t.id !== 'test' ? 'bon:' + t.id : null
         if (!enqueuePrint(key, { type: 'bon', ticket: t })) continue // déjà en file
-        const ord = await fetchOrderForClientTicket(t)
+        const ord = orders.get(t.order_no)
         if (ord) enqueuePrint(key ? 'client:' + t.id : null, { type: 'client', order: ord, ticket: t })
       }
       pump()
@@ -300,9 +302,10 @@ export default function PrintStation({ role = '' }) {
       const { data, error } = await sb.rpc('staff_claim_tickets', { p_limit: 10 })
       if (!error && data?.length) {
         const bons = [...data].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+        const orders = await fetchOrdersForClientTickets(bons)
         for (const t of bons) {
           if (!enqueuePrint(t.id ? 'bon:' + t.id : null, { type: 'bon', ticket: t })) continue
-          const ord = await fetchOrderForClientTicket(t)
+          const ord = orders.get(t.order_no)
           if (ord) enqueuePrint(t.id ? 'client:' + t.id : null, { type: 'client', order: ord, ticket: t })
         }
         pump()
@@ -373,8 +376,8 @@ export default function PrintStation({ role = '' }) {
       {allowed && (
       <div className="no-print flex flex-wrap items-center justify-end gap-2">
         {/* Précharge le logo d'impression pour que le 1er ticket ne sorte pas sans lui. */}
-        <img src="/brand/logo-print.png" alt="" aria-hidden="true" style={{ display: 'none' }} />
-        <img src="/brand/masrvi-logo.png" alt="" aria-hidden="true" style={{ display: 'none' }} />
+        <img src="/brand/logo-print.webp" alt="" aria-hidden="true" style={{ display: 'none' }} />
+        <img src="/brand/masrvi-logo.webp" alt="" aria-hidden="true" style={{ display: 'none' }} />
         <img src="/brand/whatsapp-logo.svg" alt="" aria-hidden="true" style={{ display: 'none' }} />
         <button type="button" className={'btn sm ' + (on ? 'on' : '')} onClick={toggle} title="À activer sur le PC relié à l'imprimante">
           <Icon name="printer" size={14} /> Impression auto : {on ? 'ON' : 'OFF'}
@@ -438,7 +441,7 @@ export default function PrintStation({ role = '' }) {
           {receipt && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '3mm' }}>
-                <img src="/brand/logo-print.png" alt="Ridwane Restaurant" style={{ width: '68px', height: '68px', display: 'block' }} />
+                <img src="/brand/logo-print.webp" alt="Ridwane Restaurant" style={{ width: '68px', height: '68px', display: 'block' }} />
                 <span style={{ fontSize: '11pt', fontWeight: 800, textAlign: 'right' }}>Reçu de paiement</span>
               </div>
               <div style={{ textAlign: 'center', fontSize: '20pt', fontWeight: 800, marginTop: '3mm' }}>{M(receiptPaid)}</div>

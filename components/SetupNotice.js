@@ -4,7 +4,7 @@ export default function SetupNotice({ title = 'Supabase n’est pas encore confi
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-4 p-5">
       <div className="card p-6">
-        <img src="/brand/entete.jpg" alt="Ridwane Restaurant — Saveurs • Qualité • Accueil" width={1080} height={626} className="mb-5 h-auto w-full rounded-xl" />
+        <img src="/brand/entete.webp" alt="Ridwane Restaurant — Saveurs • Qualité • Accueil" width={720} height={720} className="mb-5 h-auto w-full rounded-xl" />
         <div className="serif gt text-2xl font-bold">{BRAND.n}</div>
         <h1 className="serif mt-2 text-xl font-bold">{title}</h1>
         <p className="mut mt-2 text-sm">

@@ -91,10 +91,13 @@ export default function SetupWizard() {
       const { data, error } = await fn()
       results[name] = error ? { ok: false, msg: error.message } : { ok: true, count: Array.isArray(data) ? data.length : '—' }
     }
-    await check('categories', () => sb.from('categories').select('slug').limit(10))
-    await check('menu_items', () => sb.from('menu_items').select('id').limit(1))
-    await check('tables', () => sb.from('v_tables_public').select('code').limit(30))
-    const { error: bucketError } = await sb.storage.getBucket('menu')
+    const [, , , bucketRes] = await Promise.all([
+      check('categories', () => sb.from('categories').select('slug').limit(10)),
+      check('menu_items', () => sb.from('menu_items').select('id').limit(1)),
+      check('tables', () => sb.from('v_tables_public').select('code').limit(30)),
+      sb.storage.getBucket('menu')
+    ])
+    const { error: bucketError } = bucketRes
     results.bucket = bucketError ? { ok: false, msg: bucketError.message } : { ok: true, count: '—' }
     setChecks(results)
     setBusy(false)

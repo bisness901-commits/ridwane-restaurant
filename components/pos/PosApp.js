@@ -121,7 +121,7 @@ export default function PosApp({ onBackToMenu }) {
             (changer de profil), comme avant. */}
         <aside className="rw-side">
           <button type="button" className="rw-logo" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse">
-            <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={74} height={74} />
+            <img src="/brand/logo.webp" alt="Logo Ridwane Restaurant" width={74} height={74} />
             <span>
               <b>Ridwane</b>
               <small>RESTAURANT</small>
@@ -161,7 +161,7 @@ export default function PosApp({ onBackToMenu }) {
             <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('new') ? 'new' : firstTab)} aria-label="Panier — commande en cours">
               🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
             </button>
-            <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.jpg" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
+            <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.webp" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
             <span className="rw-syncwrap flex items-center gap-2">
               {offlineSince !== null && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
@@ -334,7 +334,7 @@ export default function PosApp({ onBackToMenu }) {
         <aside className="rw-drawer" role="dialog" aria-label="Menu des sections">
           <div className="rw-drawer-head">
             <button type="button" className="rw-drawer-logo" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse">
-              <img src="/brand/logo.jpg" alt="" width={46} height={46} />
+              <img src="/brand/logo.webp" alt="" width={46} height={46} />
               <span><b>Ridwane</b><small>RESTAURANT</small></span>
             </button>
             <button type="button" className="rw-drawer-close" aria-label="Retour" onClick={() => setMoreOpen(false)}>← Retour</button>

@@ -59,7 +59,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-5">
       <div className="card p-6">
         <section className="brand-banner" aria-label="Ridwane Restaurant — Saveurs • Qualité • Accueil">
-          <img src="/brand/entete.jpg" alt="Ridwane Restaurant — Saveurs • Qualité • Accueil" width={1080} height={626} fetchPriority="high" />
+          <img src="/brand/entete.webp" alt="Ridwane Restaurant — Saveurs • Qualité • Accueil" width={720} height={720} fetchPriority="high" />
         </section>
 
         <div className="mb-4 flex items-center gap-3">
@@ -67,7 +67,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
             className="gt flex h-11 w-11 items-center justify-center rounded-xl"
             style={{ border: '1px solid var(--gold)', background: 'rgba(217,180,63,.08)' }}
           >
-            <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
+            <img src="/brand/logo.webp" alt="Logo Ridwane Restaurant" width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
           </span>
           <div>
             <div className="serif text-xl font-bold leading-tight">{BRAND.n}</div>

@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-offline-v9'
+const VERSION = 'ridwane-offline-v10'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
@@ -19,13 +19,12 @@ const SHELL = [
   '/icon-maskable-512.png',
   '/apple-touch-icon.png',
   '/favicon.png',
-  '/brand/logo.jpg',
-  '/brand/logo-ridwane.jpg',
-  '/brand/entete.jpg',
+  '/brand/logo.webp',
+  '/brand/entete.webp',
   // Logos d'impression (bon client + reçu) : précachés pour que le
   // premier ticket, même hors-ligne, sorte avec ses logos.
-  '/brand/logo-print.png',
-  '/brand/masrvi-logo.png',
+  '/brand/logo-print.webp',
+  '/brand/masrvi-logo.webp',
   '/brand/whatsapp-logo.svg'
 ]
 // Toutes les photos du menu, mises en cache dès l'installation (Eod, 20/12) :
@@ -33,7 +32,6 @@ const SHELL = [
 // même si la rubrique n'a jamais été ouverte avec le réseau.
 const MENU_PHOTOS = [
   '/produits/menu-basic-cafe-jus.webp',
-  '/produits/menu-basic.webp',
   '/produits/menu-premium.webp',
   '/produits/cafe.webp',
   '/produits/jus.webp',

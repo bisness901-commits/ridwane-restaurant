@@ -3,6 +3,11 @@ import Toaster from '@/components/Toaster'
 import PwaRegister from '@/components/PwaRegister'
 import VersionWatcher from '@/components/VersionWatcher'
 import { BRAND } from '@/lib/config'
+import { Playfair_Display } from 'next/font/google'
+
+// Police auto-hébergée en WOFF2 latin (next/font) : plus de requête
+// bloquante vers Google Fonts, mêmes graisses et même rendu.
+const playfair = Playfair_Display({ subsets: ['latin'], weight: ['600', '700', '800'], display: 'swap', variable: '--font-playfair' })
 
 export const metadata = {
   title: {
@@ -39,12 +44,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr" suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
-      </head>
+    <html lang="fr" suppressHydrationWarning className={playfair.variable}>
       <body>
         {/* Thème clair/sombre gardé sur l'appareil : posé avant
             l'affichage pour éviter un flash au rechargement. */}

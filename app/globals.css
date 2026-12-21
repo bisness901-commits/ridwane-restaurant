@@ -1,5 +1,4 @@
-/* Police Playfair chargée en <link> + preconnect dans app/layout.js
-   (Modern Web Guidance : pas de @import CSS, chaîne bloquante). */
+/* Police Playfair auto-hébergée WOFF2 latin via next/font (app/layout.js). */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -45,7 +44,7 @@ body::before {
 }
 
 .serif {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--font-playfair), Georgia, serif;
   font-weight: 600;
 }
 .gt {
@@ -517,7 +516,7 @@ body{overflow-x:clip}
 .rw-side{position:sticky;top:0;height:100dvh;width:232px;flex:0 0 232px;display:flex;flex-direction:column;gap:.35rem;padding:1.1rem .9rem;background:#fffdf7;border-right:1px solid #e9dfc9;overflow-y:auto;z-index:30}
 .rw-logo{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.2rem 0 1rem;text-align:center;background:none;border:0;cursor:pointer;color:#0b4d33}
 .rw-logo img{width:74px;height:74px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #d9b43f}
-.rw-logo b{font-family:'Playfair Display',Georgia,serif;font-size:1.55rem;line-height:1}
+.rw-logo b{font-family:var(--font-playfair),Georgia,serif;font-size:1.55rem;line-height:1}
 .rw-logo small{letter-spacing:.32em;font-size:.58rem;color:#a97e12;font-weight:700}
 .rw-nav{display:flex;flex-direction:column;gap:.2rem}
 .rw-nav button{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:.55rem .75rem;border:0;border-radius:.8rem;background:transparent;color:#0b4d33;font-weight:600;font-size:.92rem;text-align:left;cursor:pointer}
@@ -557,13 +556,13 @@ body{overflow-x:clip}
 .rw-top{display:flex;align-items:center;gap:.8rem;padding:.9rem 1.2rem 0;color:#0b4d33;font-weight:600;font-size:.9rem}
 .rw-banner{position:relative;display:grid;grid-template-columns:1.05fr .95fr;overflow:hidden;border-radius:1.4rem;background:linear-gradient(105deg,#fff8e8,#f7ecd2);border:1px solid #e9dfc9;box-shadow:0 12px 30px rgba(74,58,20,.08)}
 .rw-banner-text{padding:1.6rem 1.8rem}
-.rw-banner h2{font-family:'Playfair Display',Georgia,serif;font-size:clamp(2rem,4vw,3.2rem);line-height:1.05;color:#0b4d33;margin:.4rem 0}
+.rw-banner h2{font-family:var(--font-playfair),Georgia,serif;font-size:clamp(2rem,4vw,3.2rem);line-height:1.05;color:#0b4d33;margin:.4rem 0}
 .rw-banner h2 em{color:#b98a1c}
 .rw-banner p{color:#5d6a58;max-width:28rem}
 .rw-banner-img{position:relative;min-height:250px}
 .rw-banner-img>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rw-premium{position:absolute;right:1rem;bottom:1rem;background:#0b4d33;color:#fff;border-radius:1rem;padding:1rem 1.2rem;text-align:center;box-shadow:0 14px 30px rgba(0,0,0,.25)}
-.rw-premium b{font-family:'Playfair Display',Georgia,serif;font-size:2rem}
+.rw-premium b{font-family:var(--font-playfair),Georgia,serif;font-size:2rem}
 .rw-premium span{color:#e8c552;font-weight:700}
 .rw-rubriques{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
 .rw-rubrique{padding:0;overflow:hidden;text-align:left;cursor:pointer}

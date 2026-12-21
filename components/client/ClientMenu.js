@@ -420,7 +420,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               className="gt flex h-11 w-11 items-center justify-center rounded-xl"
               style={{ border: '1px solid var(--gold)', background: 'rgba(217,180,63,.08)' }}
             >
-              <img src="/brand/logo.jpg" alt="Logo Ridwane Restaurant" width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
+              <img src="/brand/logo.webp" alt="Logo Ridwane Restaurant" width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
             </span>
             <div>
               <div className="serif text-xl font-bold leading-tight">

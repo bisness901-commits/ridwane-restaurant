@@ -41,14 +41,16 @@ export default function SuperAdminPage() {
   const sb = getCentralClient()
 
   const loadAll = useCallback(async () => {
-    const { data, error: err } = await sb.from('licences').select('*').order('created_at', { ascending: false })
+    const [{ data, error: err }, { data: devs }] = await Promise.all([
+      sb.from('licences').select('*').order('created_at', { ascending: false }),
+      sb.from('appareils_licence').select('*').order('last_seen', { ascending: false })
+    ])
     if (err) {
       setError(err.message)
       return
     }
     setError(null)
     setLicences(data || [])
-    const { data: devs } = await sb.from('appareils_licence').select('*').order('last_seen', { ascending: false })
     const byKey = {}
     ;(devs || []).forEach(d => {
       ;(byKey[d.cle_licence] = byKey[d.cle_licence] || []).push(d)

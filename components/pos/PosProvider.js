@@ -408,7 +408,7 @@ export default function PosProvider({ staff, children }) {
     const since = new Date(Date.now() - ORDERS_RECENT_DAYS * 864e5).toISOString()
     const [recent, open] = await Promise.all([
       sb.from('v_orders_full').select('*').gte('opened_at', since).order('opened_at', { ascending: false }).limit(ORDERS_LOAD_LIMIT),
-      sb.from('v_orders_full').select('*').is('closed_at', null).neq('status', 'annule').order('opened_at', { ascending: false }).limit(ORDERS_LOAD_LIMIT)
+      sb.from('v_orders_full').select('*').lt('opened_at', since).is('closed_at', null).neq('status', 'annule').order('opened_at', { ascending: false }).limit(ORDERS_LOAD_LIMIT)
     ])
     const error = recent.error || open.error
     if (error) return { data: null, error }
@@ -464,24 +464,25 @@ export default function PosProvider({ staff, children }) {
     try {
       res = await Promise.all([
         fetchOrders(),
-        sb.from('menu_items').select('*').order('sort_order'),
+        sb.from('menu_items').select('id,name,description,category_slug,price,image_url,is_available,sort_order,client_ref').order('sort_order'),
         sb.from('v_tables_public').select('code,label').order('code'),
         // Dépenses : admin ET gérant (lecture is_manager en base) — le
         // gérant fait la clôture, sans les dépenses son attendu tiroir
         // était faux (dépenses espèces jamais déduites).
         can(staff?.role, 'm')
-          ? sb.from('expenses').select('*').order('spent_at', { ascending: false }).limit(EXPENSES_LOAD_LIMIT)
+          ? sb.from('expenses').select('id,label,amount,spent_at,client_ref').order('spent_at', { ascending: false }).limit(EXPENSES_LOAD_LIMIT)
           : Promise.resolve({ data: [] }),
         sb.from('resto_tables').select('code,label,seats,qr_token,is_active,zone,pos_x,pos_z').order('code'),
         sb.from('staff').select('id,full_name').eq('role', 'serveur').eq('is_active', true).order('full_name'),
         // Alerte stock cuisine (SQL 21) : silencieux si la fonction n'est
         // pas encore installée — pas de bandeau, pas d'erreur affichée.
-        sb.rpc('stock_low_cuisine')
+        sb.rpc('stock_low_cuisine'),
+        sb.from('categories').select('slug,label,icon_url,sort_order').order('sort_order')
       ])
     } catch {
       res = null // réseau coupé : tout vient du cache ci-dessous
     }
-    const [o, m, tb, e, rt, sv, ls] = res || [{}, {}, {}, {}, {}, {}, {}]
+    const [o, m, tb, e, rt, sv, ls, cr] = res || [{}, {}, {}, {}, {}, {}, {}, {}]
 
     const firstError = o.error || m.error || rt.error
     setError(firstError ? friendlyError(firstError.message) : null)
@@ -521,14 +522,6 @@ export default function PosProvider({ staff, children }) {
     } else {
       const snap = await loadSnapshot('menu')
       if (snap?.data) setMenu(snap.data.map(d => ({ ...mapDish(d), clientRef: d.client_ref || null })))
-    }
-    let cr = null
-    if (res) {
-      try {
-        cr = await sb.from('categories').select('slug,label,icon_url,sort_order').order('sort_order')
-      } catch {
-        cr = null
-      }
     }
     if (cr?.data) {
       setCategories(cr.data)
