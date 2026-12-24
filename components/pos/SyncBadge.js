@@ -49,16 +49,11 @@ export default function SyncBadge({ online, pendingCount = 0, offlineSince = nul
   return (
     <span className="flex flex-wrap items-center gap-2" role="status" aria-live="polite">
       <span
-        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
-        style={{
-          color: synced ? '#4ade80' : '#fdba74',
-          border: '1px solid ' + (synced ? 'rgba(74,222,128,.5)' : 'rgba(253,186,116,.5)'),
-          background: synced ? 'rgba(34,197,94,.12)' : 'rgba(249,115,22,.12)'
-        }}
+        className={'rw-sync inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold' + (synced ? ' ok' : '')}
         title={synced ? 'En ligne, rien en attente' : pending + ' opération(s) en attente d’envoi'}
       >
         <span aria-hidden="true">●</span>
-        {synced ? 'Synchronisé' : offlineSince !== null ? 'Hors-ligne — données de ' + snapshotAge(offlineSince).hhmm : 'Hors-ligne — Sauvegardé sur le PC'}
+        {synced ? <span className="rw-sync-txt">Synchronisé</span> : offlineSince !== null ? 'Hors-ligne — données de ' + snapshotAge(offlineSince).hhmm : 'Hors-ligne — Sauvegardé sur le PC'}
         {!synced && pending > 0 ? ` (${pending} en attente)` : ''}
       </span>
     </span>

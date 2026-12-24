@@ -234,7 +234,7 @@ export default function PayDialog({ order, onClose }) {
                   )}
                 </div>
                 <div className="flex flex-1 flex-col gap-1 p-2">
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                     <h3 className="text-sm font-bold leading-tight">{i.name}</h3>
                     <span className="gt whitespace-nowrap text-sm font-bold">{M(effPrice(i))}</span>
                   </div>

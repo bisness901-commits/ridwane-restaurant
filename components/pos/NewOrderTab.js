@@ -26,7 +26,7 @@ const fmtStock = (qty, unit) => {
  * photo des plats à gauche, récapitulatif de la commande à droite. Sur téléphone,
  * une seule colonne : les cartes puis le récap, avec la barre d'envoi en bas.
  */
-export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
+export default function NewOrderTab({ onDone, onNavigate, search, onSearch, onCount }) {
   const { menu, categories, tables, placeOrder, staff, canPickServeuse, pickServeuses, orders } = usePos()
   const [table, setTable] = useState('')
   // Fenêtre de choix de la table (Eod, 26/11) : la liste des tables est
@@ -149,6 +149,10 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
   // Total du panier : 60 MRU l'unité Emporté, prix du menu sinon.
   const total = lines.reduce((a, l) => a + (l.takeaway ? TAKEAWAY_PRICE : l.price) * l.qty, 0)
   const count = lines.reduce((a, l) => a + l.qty, 0)
+  useEffect(() => { onCount?.(count) }, [count, onCount])
+  // Plat Premium du menu, mis en premier dans « Tous les plats » (téléphone).
+  // Remplace l'affiche, qui montrait un prix écrit en dur (350 MRU).
+  const premium = menu.find(d => d.on !== false && /premium/i.test(d.name)) || null
   const tableLabel = tables.find(t => t.code === table)?.label || table
   // Quantité totale d'un plat dans le panier (toutes ses lignes confondues).
   const dishQty = d => lines.filter(l => l.id === d.id).reduce((a, l) => a + l.qty, 0)
@@ -390,7 +394,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3">
           {isServeuse ? (
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <h3 className="font-bold leading-tight text-sm">{d.name}</h3>
               <span className="gt whitespace-nowrap font-bold text-sm">{M(d.price)}</span>
             </div>
@@ -494,6 +498,9 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
                 en bas sans défiler. */}
             <div className="rw-menu-head mb-1 flex flex-wrap items-center gap-2">
               <h2 className="serif flex-1 text-sm font-bold">1. Menu</h2>
+              <button type="button" className="btn rw-phone-table" onClick={() => setTablePickerOpen(true)}>
+                <Icon name="table" size={18} /> {table ? tableLabel : 'Choisir une table'}
+              </button>
             <button type="button" className={'btn sm ' + (stockOn ? 'on' : '')} onClick={toggleStock} title="Activer / désactiver la dépendance du stock : quand c'est OFF, la rupture et le plafond ne bloquent plus les commandes">
               Stock : {stockOn ? 'ON' : 'OFF'}
             </button>
@@ -503,11 +510,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             // l'image, on voit tous les plats de la rubrique, on choisit,
             // puis on revient ici pour une autre rubrique avant de lancer.
             <div className="rw-menu-intro">
-              <button type="button" className="rw-phone-hero" onClick={() => catCards[0] && setCat(catCards[0].slug)}>
-                <img src="/produits/menu-premium.webp" alt="Menu Premium" width={720} height={900} fetchPriority="high" decoding="async" />
-                <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>Menu Premium</b><span>Grand petit déjeuner complet · 350 MRU</span></span>
-              </button>
-              <span className="chip" style={{fontSize:'.62rem',padding:'.1rem .5rem'}}>♛ NOTRE MENU</span><h3 className="serif mb-0 mt-0.5 text-base font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-1.5 text-xs">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
+              <span className="chip rw-intro-chip" style={{fontSize:'.62rem',padding:'.1rem .5rem'}}>♛ NOTRE MENU</span><h3 className="serif mb-0 mt-0.5 text-base font-bold" style={{color:'#0b4d33'}}>Choisissez une rubrique</h3><p className="mut mb-1.5 text-xs">Sélectionnez une catégorie pour découvrir nos plats et boissons.</p>
               <div className="rw-rubriques">
                 {catCards.map(c => (
                   <button
@@ -537,6 +540,14 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
                     <div className="rw-rub-label"><span>{c.label}</span><small>{c.count} plat{c.count > 1 ? 's' : ''} ›</small></div>
                   </button>
                 ))}
+              </div>
+              {/* Téléphone : tous les plats sous les rubriques, on commande
+                  sans ouvrir de fenêtre (masqué dès 768 px). */}
+              <div className="rw-phone-all">
+                <h3 className="serif text-base font-bold">Tous les plats</h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {[...(premium ? [premium] : []), ...dishes.filter(d => d !== premium)].map((d, i) => dishCard(d, i, false))}
+                </div>
               </div>
             </div>
           ) : q.trim() ? (
@@ -575,8 +586,8 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
                     entièrement au-dessus de lui. */}
                 {dishes.length > 6 && <div aria-hidden="true" style={{ height: 90 }} />}
                 <div
-                  className="sticky bottom-0 z-10"
-                  style={{ background: '#fffdf7', margin: '1rem -1rem -1rem', padding: '.75rem 1rem 1rem' }}
+                  className="rw-sticky-send sticky bottom-0 z-10"
+                  style={{ margin: '1rem -1rem -1rem', padding: '.75rem 1rem 1rem' }}
                 >
                   <button
                     className="btn gold w-full"
@@ -598,7 +609,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
         <section className="card rw-table-section p-4">
           <h2 className="serif mb-2 text-xl font-bold">2. Table</h2>
           <button type="button" className="btn gold w-full" style={{ fontSize: '1.05rem', padding: '.7rem 1rem' }} onClick={() => setTablePickerOpen(true)}>
-            Table : {table ? tableLabel || table : 'Choisir une table'}
+            {table ? tableLabel || 'Table : ' + table : 'Choisir une table'}
           </button>
           {!tables.length && <p className="mut mt-2 text-sm">Aucune table : exécutez supabase/13_install_complet.sql.</p>}
         </section>
@@ -681,7 +692,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
       <div className="pos-sendbar bar fixed inset-x-0 bottom-0 z-30 p-3 xl:hidden" style={{ paddingBottom: 'calc(.75rem + env(safe-area-inset-bottom))' }}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="mut text-xs">{table ? 'Table ' + table : 'Aucune table choisie'}</div>
+            <div className="mut text-xs">{table ? tableLabel : 'Aucune table choisie'}</div>
             <b className="gt text-lg">
               {count} article{count > 1 ? 's' : ''} · {M(total)}
             </b>
@@ -689,7 +700,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
           {isServeuse ? (
             <div className="flex gap-2">
               <button className="btn gold" onClick={send} disabled={busy || !lines.length || !table}>
-                {busy ? 'Envoi…' : 'Lancer la commande'}
+                {busy ? 'Envoi…' : <>Lancer<span className="rw-send-long"> la commande</span></>}
               </button>
               <button className="btn grn" onClick={payNow} disabled={busy || !lines.length || !table}>
                 {busy ? 'Envoi…' : 'Payer'}
@@ -697,7 +708,7 @@ export default function NewOrderTab({ onDone, onNavigate, search, onSearch }) {
             </div>
           ) : (
             <button className="btn gold" onClick={send} disabled={busy || !lines.length || !table}>
-              {busy ? 'Envoi…' : 'Envoyer la commande'}
+              {busy ? 'Envoi…' : <>Envoyer<span className="rw-send-long"> la commande</span></>}
             </button>
           )}
         </div>

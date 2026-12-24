@@ -56,13 +56,13 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-5">
+    <main className="rw-login mx-auto flex min-h-dvh max-w-md flex-col justify-center p-5">
       <div className="card p-6">
         <section className="brand-banner" aria-label="Ridwane Restaurant — Saveurs • Qualité • Accueil">
           <img src="/brand/entete.webp" alt="Ridwane Restaurant — Saveurs • Qualité • Accueil" width={720} height={720} fetchPriority="high" />
         </section>
 
-        <div className="mb-4 flex items-center gap-3">
+        <div className="rw-login-id mb-4 flex items-center gap-3">
           <span
             className="gt flex h-11 w-11 items-center justify-center rounded-xl"
             style={{ border: '1px solid var(--gold)', background: 'rgba(217,180,63,.08)' }}
@@ -128,7 +128,7 @@ export default function LoginForm({ email: initial = '', noRole = false }) {
               </>
             )}
             {error && (
-              <p className="text-sm" style={{ color: '#ff9a9a' }} role="alert">
+              <p className="rw-err text-sm" role="alert">
                 {error}
               </p>
             )}

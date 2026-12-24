@@ -3,11 +3,12 @@ import Toaster from '@/components/Toaster'
 import PwaRegister from '@/components/PwaRegister'
 import VersionWatcher from '@/components/VersionWatcher'
 import { BRAND } from '@/lib/config'
-import { Playfair_Display } from 'next/font/google'
+import localFont from 'next/font/local'
 
-// Police auto-hébergée en WOFF2 latin (next/font) : plus de requête
-// bloquante vers Google Fonts, mêmes graisses et même rendu.
-const playfair = Playfair_Display({ subsets: ['latin'], weight: ['600', '700', '800'], display: 'swap', variable: '--font-playfair' })
+// Police dans le dépôt (Playfair Display variable, latin, licence OFL) :
+// la construction ne dépend plus de Google Fonts, dont la réponse faisait
+// échouer `next build` par intermittence.
+const playfair = localFont({ src: './fonts/playfair-display-latin.woff2', weight: '400 900', display: 'swap', variable: '--font-playfair' })
 
 export const metadata = {
   title: {

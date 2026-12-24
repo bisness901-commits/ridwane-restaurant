@@ -359,7 +359,9 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       }
       setBusy(false)
       setCart([])
-      setCartOpen(false)
+      // Le panneau panier reste ouvert : c'est lui qui affiche « Commande
+      // validée ». Le fermer cachait la confirmation sur téléphone.
+      setCartOpen(true)
       setConfirmation({ total: sentTotal, table: tableLabel })
       await loadOrder()
       toast('Commande validée')
@@ -408,6 +410,77 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
       .reduce((a, i) => a + i.qty, 0)
     return { ...c, img: first?.image_url || null, count, inCart }
   }), [navCats, menu, cart])
+
+  // Carte d'un plat : la même dans une rubrique et dans « Tous les plats ».
+  const dishCard = (m, i) => {
+    const qty = dishQty(m)
+    return (
+    <article key={m.id} className="rw-dish card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
+      <div
+        className="rw-dish-photo relative flex h-32 items-center justify-center text-4xl sm:h-44"
+        style={{ background: 'rgba(20,5,9,.4)', ...(CLIENT_ORDERING ? { cursor: 'pointer' } : null) }}
+        // Comme sur le POS : taper la photo ajoute +1 (2e tap = 2).
+        onClick={CLIENT_ORDERING ? () => addToCart(m) : undefined}
+      >
+        {safeImg(m.image_url) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={safeImg(m.image_url)}
+            alt={m.name}
+            loading="lazy"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span className="gt opacity-70" aria-hidden="true">
+            <Icon name="plate" size={40} />
+          </span>
+        )}
+        {CLIENT_ORDERING && qty > 0 && (
+          <span
+            className="chip absolute right-2 top-2"
+            style={{ background: '#d9a521', color: '#241207', fontSize: '1rem', fontWeight: 800, minWidth: '1.9rem', textAlign: 'center' }}
+          >
+            {qty}
+          </span>
+        )}
+        <span
+          className="chip absolute bottom-2 right-2"
+          style={{ background: 'rgba(36,11,17,.88)', fontSize: '.8rem' }}
+        >
+          {M(m.price)}
+        </span>
+      </div>
+      <div className="rw-dish-body flex flex-1 flex-col gap-1 p-3">
+        <h3 className="serif text-[.95rem] font-bold leading-tight sm:text-base">{m.name}</h3>
+        {m.description && <p className="mut line-clamp-2 text-xs leading-snug">{m.description}</p>}
+        {CLIENT_ORDERING && (
+          <div className="rw-dish-actions bd mt-auto flex items-center justify-between gap-2 border-t pt-3">
+            <button
+              className="rw-dish-note mut text-xs font-bold underline"
+              onClick={() => {
+                setNoteDish(m)
+                setNoteText('')
+              }}
+            >
+              Note &amp; Options
+            </button>
+            {qty > 0 ? (
+              <span className="rw-dish-qty flex items-center gap-1">
+                <button className="btn qty" onClick={() => changeDishQty(m, -1)} aria-label={'Retirer ' + m.name}>−</button>
+                <span className="gt text-sm font-bold" style={{ minWidth: '1.4rem', textAlign: 'center' }}>{qty}</span>
+                <button className="btn qty" onClick={() => changeDishQty(m, 1)} aria-label={'Ajouter ' + m.name}>+</button>
+              </span>
+            ) : (
+              <button className="rw-dish-add btn gold" onClick={() => addToCart(m)} aria-label={'Ajouter ' + m.name}>
+                <span className="rw-add-full">+ Ajouter</span><span className="rw-add-plus" aria-hidden="true">+</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+    )
+  }
 
   return (
     <div className="rw-client min-h-dvh">
@@ -458,7 +531,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           </p>
         )}
         <div className={'grid gap-4 ' + (CLIENT_ORDERING ? 'lg:grid-cols-3' : '')}>
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             {loading ? (
               <p className="mut">Chargement du menu…</p>
             ) : cat === 'Tous' && !q.trim() ? (
@@ -466,11 +539,11 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
               // sur l'image, on voit tous les plats de la rubrique, on choisit,
               // puis on revient ici pour une autre rubrique avant de lancer.
               <div>
-                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
+                <label className="rw-phone-search"><Icon name="search" size={18} /><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
                 {premium && (
                 <button type="button" className="rw-phone-hero" onClick={() => setCat(premium.category_slug || navCats[0]?.id || 'Tous')}>
                   <img src={safeImg(premium.image_url) || '/produits/menu-premium.webp'} alt={premium.name} width={720} height={900} fetchPriority="high" decoding="async" />
-                  <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>{premium.name}</b><span>{premium.description ? premium.description + ' · ' : ''}{M(premium.price)}</span></span>
+                  <span className="rw-phone-hero-txt"><small>Saveurs • Qualité • Accueil</small><b>{premium.name}</b>{premium.description && <span className="rw-hero-desc">{premium.description}</span>}<span className="rw-hero-price">{M(premium.price)}</span></span>
                 </button>
                 )}
                 <h3 className="serif mb-3 text-lg font-bold">Choisissez une rubrique</h3>
@@ -507,10 +580,16 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                     </button>
                   ))}
                 </div>
+                {/* Téléphone : les plats directement sous les rubriques,
+                    l'écran d'accueil n'est plus à moitié vide. */}
+                <div className="rw-phone-all">
+                  <h3 className="serif text-lg font-bold">Tous les plats</h3>
+                  <div className="rw-dish-grid grid grid-cols-2 gap-3">{dishes.map(dishCard)}</div>
+                </div>
               </div>
             ) : (
               <div>
-                <label className="rw-phone-search"><span aria-hidden="true">⌕</span><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
+                <label className="rw-phone-search"><Icon name="search" size={18} /><input type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" /></label>
                 <div className="mb-3 flex items-center gap-3">
                   <button type="button" className="btn sm" onClick={() => { setCat('Tous'); setQ('') }}>
                     ← Rubriques
@@ -518,75 +597,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                   <h3 className="serif text-lg font-bold">{navCats.find(c => c.id === cat)?.label || cat}</h3>
                 </div>
                 <div className="rw-dish-grid grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
-                {dishes.map((m, i) => {
-                  const qty = dishQty(m)
-                  return (
-                  <article key={m.id} className="rw-dish card rise flex flex-col overflow-hidden" style={{ animationDelay: Math.min(i, 5) * 30 + 'ms' }}>
-                    <div
-                      className="rw-dish-photo relative flex h-32 items-center justify-center text-4xl sm:h-44"
-                      style={{ background: 'rgba(20,5,9,.4)', ...(CLIENT_ORDERING ? { cursor: 'pointer' } : null) }}
-                      // Comme sur le POS : taper la photo ajoute +1 (2e tap = 2).
-                      onClick={CLIENT_ORDERING ? () => addToCart(m) : undefined}
-                    >
-                      {safeImg(m.image_url) ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={safeImg(m.image_url)}
-                          alt={m.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="gt opacity-70" aria-hidden="true">
-                          <Icon name="plate" size={40} />
-                        </span>
-                      )}
-                      {CLIENT_ORDERING && qty > 0 && (
-                        <span
-                          className="chip absolute right-2 top-2"
-                          style={{ background: '#d9a521', color: '#241207', fontSize: '1rem', fontWeight: 800, minWidth: '1.9rem', textAlign: 'center' }}
-                        >
-                          {qty}
-                        </span>
-                      )}
-                      <span
-                        className="chip absolute bottom-2 right-2"
-                        style={{ background: 'rgba(36,11,17,.88)', fontSize: '.8rem' }}
-                      >
-                        {M(m.price)}
-                      </span>
-                    </div>
-                    <div className="rw-dish-body flex flex-1 flex-col gap-1 p-3">
-                      <h3 className="serif text-[.95rem] font-bold leading-tight sm:text-base">{m.name}</h3>
-                      {m.description && <p className="mut line-clamp-2 text-xs leading-snug">{m.description}</p>}
-                      {CLIENT_ORDERING && (
-                        <div className="rw-dish-actions bd mt-auto flex items-center justify-between gap-2 border-t pt-3">
-                          <button
-                            className="rw-dish-note mut text-xs font-bold underline"
-                            onClick={() => {
-                              setNoteDish(m)
-                              setNoteText('')
-                            }}
-                          >
-                            Note &amp; Options
-                          </button>
-                          {qty > 0 ? (
-                            <span className="rw-dish-qty flex items-center gap-1">
-                              <button className="btn qty" onClick={() => changeDishQty(m, -1)} aria-label={'Retirer ' + m.name}>−</button>
-                              <span className="gt text-sm font-bold" style={{ minWidth: '1.4rem', textAlign: 'center' }}>{qty}</span>
-                              <button className="btn qty" onClick={() => changeDishQty(m, 1)} aria-label={'Ajouter ' + m.name}>+</button>
-                            </span>
-                          ) : (
-                            <button className="rw-dish-add btn gold" onClick={() => addToCart(m)} aria-label={'Ajouter ' + m.name}>
-                              <span className="rw-add-full">+ Ajouter</span><span className="rw-add-plus" aria-hidden="true">+</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                  )
-                })}
+                {dishes.map(dishCard)}
                 {!dishes.length && <p className="mut">Aucun plat dans cette catégorie.</p>}
                 </div>
               </div>
@@ -594,10 +605,12 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
           </div>
 
           {CLIENT_ORDERING && (
+          <>
+          {cartOpen && <div className="rw-sheet-back lg:hidden" onClick={() => setCartOpen(false)} aria-hidden="true" />}
           <aside
             id="cart-anchor"
             className={
-              'rw-client-aside space-y-3 ' +
+              'rw-client-aside ' + (cartOpen ? 'open ' : '') + 'space-y-3 ' +
               (cartOpen
                 ? 'fixed inset-x-0 bottom-0 z-40 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:static lg:max-h-none lg:overflow-visible lg:rounded-none lg:p-0 lg:shadow-none'
                 : 'hidden lg:block')
@@ -631,14 +644,14 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
             )}
 
             <div className="card space-y-2 p-3 lg:sticky lg:top-24">
-              <h3 className="serif gt font-bold">Ma commande</h3>
+              <h3 className="serif gt hidden font-bold lg:block">Ma commande</h3>
 
               {confirmation && (
                 <div className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm">
                   <b>Commande validée ✓</b>
                   <div className="mt-1">{confirmation.table}{confirmation.total != null ? <> · Total de cet ajout <b className="gt">{M(confirmation.total)}</b></> : ' · Total confirmé par le restaurant'}</div>
                   <div className="mut text-xs">Votre commande est envoyée au restaurant.</div>
-                  <button className="btn sm mt-2" onClick={() => setConfirmation(null)}>Nouvelle commande</button>
+                  <button className="btn sm mt-2" onClick={() => { setConfirmation(null); setCartOpen(false) }}>Nouvelle commande</button>
                 </div>
               )}
 
@@ -695,10 +708,11 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
                 {busy ? 'Envoi…' : 'Valider ma commande'}
               </button>
               <p className="mut text-[.7rem] leading-snug">
-                Les prix sont relus en base au moment de l’envoi : impossible de payer moins cher que le menu.
+                Votre commande est envoyée au restaurant. Le règlement se fait auprès de l’équipe.
               </p>
             </div>
           </aside>
+          </>
           )}
         </div>
       </main>
@@ -715,7 +729,7 @@ export default function ClientMenu({ t = '', k = '', s: sessionToken = '' }) {
             <Icon name="table" size={21} /><span>Table</span>
           </button>
           <button type="button" className={`rw-cartbtn ${cartOpen ? 'on' : ''}`} aria-label="Panier — ma commande" onClick={() => setCartOpen(v => !v)}>
-            <span className="rw-cartbtn-ic">🛒{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
+            <span className="rw-cartbtn-ic"><Icon name="cart" size={21} />{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
           </button>
         </nav>
       )}
@@ -801,7 +815,7 @@ function TablePicker({ tables, current, qrCode, onPick, onClose, error }) {
           )}
         </div>
 
-        {error && <p className="mb-3 text-sm" style={{ color: '#ff9a9a' }} role="alert">{error} — fermez et réessayez, ou demandez à l’équipe.</p>}
+        {error && <p className="rw-err mb-3 text-sm" role="alert">{error} — fermez et réessayez, ou demandez à l’équipe.</p>}
         {!error && !tables.length && <p className="mut mb-3 text-sm">Chargement des tables… si rien ne vient, fermez et réessayez.</p>}
         <div className="grid max-h-[52vh] grid-cols-4 gap-2 overflow-auto pr-1">
           {numbered.map(x => (

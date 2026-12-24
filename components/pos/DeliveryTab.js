@@ -182,8 +182,8 @@ export default function DeliveryTab() {
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="card p-4">
           <h2 className="serif mb-3 text-xl font-bold">Quartiers & tarifs</h2>
-          <div className="mb-3 flex gap-2">
-            <input className="inp flex-1" placeholder="Quartier (ex. Tevragh-Zeina)" value={zoneName} onChange={e => setZoneName(e.target.value)} />
+          <div className="mb-3 flex flex-wrap gap-2">
+            <input className="inp flex-1 basis-full sm:basis-40" placeholder="Quartier (ex. Tevragh-Zeina)" value={zoneName} onChange={e => setZoneName(e.target.value)} />
             <input type="text" inputMode="decimal" className="inp" style={{ maxWidth: 120 }} placeholder="Tarif MRU" value={zoneFee} onChange={e => setZoneFee(e.target.value)} />
             <button className="btn gold" onClick={createZone} disabled={busy}>+ Zone</button>
           </div>
@@ -201,9 +201,9 @@ export default function DeliveryTab() {
 
         <div className="card p-4">
           <h2 className="serif mb-3 text-xl font-bold">Livreurs</h2>
-          <div className="mb-3 flex gap-2">
-            <input className="inp flex-1" placeholder="Nom du livreur" value={courierName} onChange={e => setCourierName(e.target.value)} />
-            <input className="inp" inputMode="tel" placeholder="Téléphone" value={courierPhone} onChange={e => setCourierPhone(e.target.value)} />
+          <div className="mb-3 flex flex-wrap gap-2">
+            <input className="inp flex-1 basis-full sm:basis-40" placeholder="Nom du livreur" value={courierName} onChange={e => setCourierName(e.target.value)} />
+            <input className="inp min-w-0 flex-1 basis-32" inputMode="tel" placeholder="Téléphone" value={courierPhone} onChange={e => setCourierPhone(e.target.value)} />
             <button className="btn gold" onClick={createCourier} disabled={busy}>+ Livreur</button>
           </div>
           <div className="space-y-1">

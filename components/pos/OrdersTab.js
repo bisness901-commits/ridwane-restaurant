@@ -351,7 +351,7 @@ export default function OrdersTab() {
           const r = rest(o)
           const nextLabel = ST_NEXT[Math.min(ST_NEXT.indexOf(o.st) + 1, 2)]
           return (
-            <article key={o.id} className="card space-y-1 p-3 text-sm">
+            <article key={o.id} className="card rw-order-card space-y-1 p-3 text-sm">
               <div className="flex items-baseline justify-between">
                 <b className="serif text-base">{o.table}</b>
                 <span className="mut text-xs">
@@ -371,7 +371,7 @@ export default function OrdersTab() {
                 <span>{'Payé ' + M(paid(o))}</span>
                 <span>{r > 0 ? 'Reste ' + M(r) : 'Soldé'}</span>
               </div>
-              <div className="grid grid-cols-4 gap-2 pt-2">
+              <div className="rw-order-actions grid grid-cols-4 gap-2 pt-2">
                 <button className="btn col-span-2" disabled={!!o.pendingCode} title={o.pendingCode ? 'Disponible après la synchro' : undefined} onClick={() => setStatus(o.id, nextLabel)}>
                   {o.st} ›
                 </button>
@@ -380,7 +380,7 @@ export default function OrdersTab() {
                 </button>
                 {canPay && (
                   <button
-                    className={'btn ' + (r > 0 && !recap ? 'gold' : 'opacity-50')}
+                    className={'rw-pay btn ' + (r > 0 && !recap ? 'gold' : 'opacity-50')}
                     onClick={() => setPayOrderId(o.id)}
                     disabled={r <= 0 || recap}
                   >
@@ -400,7 +400,7 @@ export default function OrdersTab() {
                 )}
               </div>
               {canPay && !recap && (
-                <button className="btn gold mt-2 w-full" onClick={() => setAddOrderId(o.id)}>
+                <button className="btn gold rw-order-add mt-2 w-full" onClick={() => setAddOrderId(o.id)}>
                   <Icon name="plus" size={14} /> Ajouter des produits
                 </button>
               )}
@@ -538,7 +538,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
       className="bd flex items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0"
     >
       <div className="min-w-0">
-        <div className="truncate text-sm font-bold">{l.name}</div>
+        <div className="rw-pay-name truncate text-sm font-bold">{l.name}</div>
         <div className="mut text-xs">
           {l.day ? l.day + ' · ' : ''}{l.table} ·{' '}
           {l.paid
@@ -556,7 +556,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
       ) : (
         canPay && (
           <div className="flex shrink-0 items-center gap-1">
-            <button className="btn red shrink-0" onClick={() => setQuickPay(l)} aria-label={'Payer ' + l.name + ' ' + l.table}>
+            <button className="btn red rw-pay-btn shrink-0" onClick={() => setQuickPay(l)} aria-label={'Payer ' + l.name + ' ' + l.table}>
               Payer {M(l.takeawayNote ? TAKEAWAY_PRICE : l.price)}
             </button>
             {/*
@@ -569,7 +569,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
             */}
             {(isAdmin || staff?.role === 'gerant') && (
               <button
-                className="btn red sm shrink-0"
+                className="btn red sm rw-quiet shrink-0"
                 aria-label={'Annuler 1 ' + l.name + ' ' + l.table}
                 onClick={() => {
                   if (confirm('Annuler 1 ' + l.name + ' (' + l.table + ') ?')) setItemQty(l.itemId, (l.qty || 1) - 1)
@@ -624,7 +624,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                         </span>
                         {(isAdmin || staff?.role === 'gerant') && (
                           <button
-                            className="btn red sm shrink-0"
+                            className="btn red sm rw-quiet shrink-0"
                             onClick={() => {
                               if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ? Elle passera en statut Annulé (pas de suppression définitive, même si elle est déjà payée).')) removeOrder(oid)
                             }}
@@ -654,7 +654,7 @@ export function PayList({ period: periodProp, onPeriodChange }) {
                         </span>
                         {(isAdmin || staff?.role === 'gerant') && (
                           <button
-                            className="btn red sm shrink-0"
+                            className="btn red sm rw-quiet shrink-0"
                             onClick={() => {
                               if (confirm('Annuler la commande ' + oCode + ' (' + oTable + ', ' + M(oTotal) + ') ? Elle passera en statut Annulé (pas de suppression définitive, même si elle est déjà payée).')) removeOrder(oid)
                             }}
@@ -1148,7 +1148,7 @@ function MoveDialog({ order, onClose, onMove, onReassign, onSetNote }) {
 export function Dialog({ title, children, onClose, wide }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center"
+      className="fixed inset-0 z-50 !m-0 flex items-end justify-center p-3 sm:items-center"
       style={{ background: 'rgba(15,3,7,.55)', backdropFilter: 'blur(8px)' }}
       role="dialog"
       aria-modal="true"

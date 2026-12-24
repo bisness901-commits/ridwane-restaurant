@@ -250,7 +250,7 @@ export default function StockTab() {
         <div className="card p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="serif flex-1 text-xl font-bold">Stock Magasin <span className="mut text-sm font-normal">(grand stock)</span></h2>
-            <input className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} />
+            <input type="search" className="inp" style={{ maxWidth: 200 }} placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} />
             <button className="btn gold" onClick={() => setAdding(a => !a)}>
               + Nouvel article
             </button>

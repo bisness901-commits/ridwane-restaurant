@@ -47,6 +47,9 @@ export default function PosApp({ onBackToMenu }) {
   const [displayMode, setDisplayMode] = useState('auto')
   const [topQ, setTopQ] = useState('')
   const [moreOpen, setMoreOpen] = useState(false)
+  // Articles réellement dans le panier en saisie (remonté par NewOrderTab) :
+  // le badge « Panier » affichait le nombre de commandes ouvertes.
+  const [cartCount, setCartCount] = useState(0)
   useEffect(() => {
     try {
       const saved = localStorage.getItem('dugout-display-mode')
@@ -109,11 +112,12 @@ export default function PosApp({ onBackToMenu }) {
     mo.observe(document.body, { childList: true, subtree: true })
     return () => { mo.disconnect(); window.__dugoutDrafts?.delete('pay') }
   }, [])
+  const tabLabel = t => (t?.key === 'kds' ? 'Écran Cuisine' : t?.key === 'menu' ? 'Menu & Produits' : t?.label || '')
   const tabCount = key =>
     key === 'orders' && openCount ? openCount : key === 'paylist' && payLinesCount ? payLinesCount : key === 'menu' ? menu.length : 0
 
   return (
-    <div className="rw-pos" data-display={displayMode} data-tab={tab}>
+    <div className="rw-pos" data-display={displayMode} data-tab={tab} data-cart={cartCount > 0 ? '1' : undefined}>
       <div className="rw-shell">
         {/* Barre latérale admin validée par Eod (19/12) : claire, logo,
             onglets réels selon le rôle, actif vert foncé. Sur téléphone
@@ -147,19 +151,20 @@ export default function PosApp({ onBackToMenu }) {
             {/* Hamburger téléphone (Eod, 20/12) : comme la photo modèle,
                 ouvre le panneau latéral des sections, comme sur
                 l'ordinateur. Caché sur grand écran. */}
-            <button type="button" className="rw-burger" onClick={() => setMoreOpen(true)} aria-label="Ouvrir le menu des sections" aria-expanded={moreOpen}>☰</button>
+            <button type="button" className="rw-burger" onClick={() => setMoreOpen(true)} aria-label="Ouvrir le menu des sections" aria-expanded={moreOpen}><Icon name="menu" size={22} /></button>
+            <b className="rw-top-title">{tabLabel(TABS.find(t => t.key === tab))}</b>
             <span className="rw-loc">📍 Nouakchott, Mauritanie</span>
             <label className="rw-search">
-              <span aria-hidden="true">⌕</span>
+              <Icon name="search" size={18} />
               <input type="search" enterKeyHint="search" autoComplete="off" value={topQ} onChange={e => { setTopQ(e.target.value); if (can(staff?.role, 'o')) setTab('new') }} placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un plat, une boisson" />
             </label>
             <ThemeToggle />
             <InstallButton className="btn sm rw-install-btn" />
             <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('orders') ? 'orders' : firstTab)} aria-label="Notifications — commandes en cours">
-              🔔{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
+              <Icon name="bell" size={20} />{readyAlerts.length > 0 && <span className="rw-badge">{readyAlerts.length}</span>}
             </button>
             <button type="button" className="rw-topbtn" onClick={() => goTab(canTab('new') ? 'new' : firstTab)} aria-label="Panier — commande en cours">
-              🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}
+              <Icon name="cart" size={20} />{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}
             </button>
             <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.webp" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
             <span className="rw-syncwrap flex items-center gap-2">
@@ -247,7 +252,7 @@ export default function PosApp({ onBackToMenu }) {
             saisie. */}
         {can(staff?.role, 'o') && (
           <div style={{ display: tab === 'new' ? undefined : 'none' }} aria-hidden={tab !== 'new'}>
-            <NewOrderTab onDone={() => goTab('orders')} onNavigate={goTab} search={topQ} onSearch={setTopQ} />
+            <NewOrderTab onDone={() => goTab('orders')} onNavigate={goTab} search={topQ} onSearch={setTopQ} onCount={setCartCount} />
           </div>
         )}
         {tab === 'orders' && canTab('orders') && <OrdersTab />}
@@ -312,7 +317,7 @@ export default function PosApp({ onBackToMenu }) {
         </button>
         )}
         <button type="button" className="rw-cartbtn" aria-label="Panier — ma commande" onClick={() => { goTab(canTab('new') ? 'new' : firstTab); setTimeout(() => document.getElementById('rw-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }}>
-          <span className="rw-cartbtn-ic">🛒{openCount > 0 && <span className="rw-badge">{openCount}</span>}</span><span>Panier</span>
+          <span className="rw-cartbtn-ic"><Icon name="cart" size={21} />{cartCount > 0 && <span className="rw-badge">{cartCount}</span>}</span><span>Panier</span>
         </button>
         {canTab('paylist') && (
         <button type="button" className={tab === 'paylist' ? 'on' : ''} onClick={() => goTab('paylist')}>
@@ -321,7 +326,7 @@ export default function PosApp({ onBackToMenu }) {
         </button>
         )}
         <button type="button" className={moreOpen ? 'on' : ''} onClick={() => setMoreOpen(true)}>
-          <Icon name="fork" size={21} /><span>Plus</span>
+          <Icon name="menu" size={21} /><span>Plus</span>
         </button>
       </nav>
       {/* Panneau latéral téléphone (Eod, 20/12) : la grille « Toutes

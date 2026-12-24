@@ -163,7 +163,7 @@ export default function KitchenStockTab() {
           <div className="space-y-2">
             {shown.map(it => (
               <div key={it.id} className="row flex-wrap">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <div className="text-sm font-bold">
                     {it.name}
                     {it.is_low_cuisine && (

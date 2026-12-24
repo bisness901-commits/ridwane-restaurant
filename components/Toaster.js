@@ -20,10 +20,11 @@ export default function Toaster() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 top-[4.5rem] z-[60] -translate-x-1/2 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg"
+      className="rw-toast fixed left-1/2 top-[4.5rem] z-[60] -translate-x-1/2 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg"
       style={{
         background: msg.tone === 'error' ? 'rgba(190,40,50,.95)' : 'rgba(240,210,122,.95)',
         color: msg.tone === 'error' ? '#fff' : '#2a0f14',
+        width: 'max-content',
         maxWidth: '92vw'
       }}
     >

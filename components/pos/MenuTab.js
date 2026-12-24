@@ -259,7 +259,7 @@ export default function MenuTab() {
                 </span>
               )}
             </div>
-            <div className={'flex-1 text-sm ' + (m.on ? '' : 'opacity-40')}>
+            <div className={'min-w-0 flex-1 basis-32 text-sm ' + (m.on ? '' : 'opacity-40')}>
               {m.name}
               <div className="mut text-xs">
                 {m.cat} · {M(m.price)}

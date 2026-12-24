@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Icon from '@/components/Icon'
 
 // Bouton clair / sombre (Eod, 20/12) : choix gardé sur l'appareil
 // (localStorage « ridwane-theme »), appliqué via data-theme sur <html>.
@@ -25,7 +26,7 @@ export default function ThemeToggle({ className = '' }) {
       aria-label={dark ? 'Passer en mode clair' : 'Activer le mode sombre'}
       title={dark ? 'Mode clair' : 'Mode sombre'}
     >
-      <span aria-hidden="true">{dark ? '☀️' : '🌙'}</span>
+      <Icon name={dark ? 'sun' : 'moon'} size={20} />
       <span className="rw-themelabel">{dark ? 'Clair' : 'Sombre'}</span>
     </button>
   )
