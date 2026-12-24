@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dt } from '@/lib/config'
-import { supabaseBrowser } from '@/lib/supabase/browser'
 import { toast } from '@/lib/toast'
 import {
   UNITS,
   addStockItem,
+  listArchivedStock,
   archiveStockItem,
   clearStock,
   listMovements,
@@ -69,16 +69,7 @@ export default function StockTab() {
   // actifs, donc sans cette lecture un article archivé était invisible et
   // impossible à restaurer (et son nom restait bloqué par l'index unique).
   // Lecture séparée : si elle échoue, le stock actif s'affiche quand même.
-  const loadArchived = useCallback(async () => {
-    const sb = supabaseBrowser()
-    if (!sb) return null
-    const { data, error } = await sb
-      .from('stock_items')
-      .select('id,name,unit,category,min_qty,min_cuisine')
-      .eq('is_active', false)
-      .order('name')
-    return error ? null : data || []
-  }, [])
+  const loadArchived = useCallback(() => listArchivedStock(), [])
 
   const load = useCallback(async quiet => {
     try {

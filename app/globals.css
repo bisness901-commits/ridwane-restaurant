@@ -1412,7 +1412,7 @@ html[data-theme="dark"] .rw-sync.ok{color:#86e0ae;background:rgba(34,197,94,.14)
 html:not([data-theme="dark"]) .rw-pos :is(.text-red-300,.text-red-400){color:#b3261e}
 html:not([data-theme="dark"]) .rw-pos .text-emerald-400{color:#0b6b45}
 .rw-err{color:#ff9a9a}
-html:not([data-theme="dark"]) .rw-client .rw-err{color:#b3261e}
+html:not([data-theme="dark"]) :is(.rw-client,.rw-pos) .rw-err{color:#b3261e}
 /* Couleurs posées en style inline (orange, rose, vert clair) : illisibles sur blanc. */
 html:not([data-theme="dark"]) .rw-pos [style^="color: rgb(255, 179, 71)"]{color:#9a5200!important}
 html:not([data-theme="dark"]) .rw-pos [style^="color: rgb(76, 195, 138)"]{color:#0b6b45!important}
@@ -1573,3 +1573,5 @@ html:not([data-theme="dark"]) .rw-pos :is([style^="color: rgb(255, 107, 107)"],[
   .rw-pos .rw-pay-name{white-space:normal;overflow:visible;line-height:1.25}
   .rw-pos .rw-pay-btn{padding-inline:.6rem;font-size:.84rem}
 }
+.rw-pos .btn.rw-danger,html[data-theme="dark"] .rw-pos .btn.rw-danger{background:#b3261e!important;border-color:#b3261e!important;color:#fff!important;box-shadow:none!important}
+.rw-pos .btn.rw-danger:disabled{opacity:.45}

@@ -6,6 +6,7 @@ import ThemeToggle from '@/components/ThemeToggle'
 import { InstallButton } from '@/components/PwaRegister'
 import { APP_ENTRY_STORAGE_KEY, BRAND, CLIENT_ORDERING, ROLE_LABEL, TABS, can, isRecapOrder } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
+import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import NewOrderTab from './NewOrderTab'
 import AssistantChat from './AssistantChat'
@@ -23,10 +24,12 @@ import DeliveryTab from './DeliveryTab'
 import ClosingTab from './ClosingTab'
 import AccountingTab from './AccountingTab'
 import RecipesTab from './RecipesTab'
+import ResetTab from './ResetTab'
+import PendingOps from './PendingOps'
 import SyncBadge from './SyncBadge'
 import { snapshotAge } from '@/lib/offline/cache'
 
-const ICONS = { new: 'plate', orders: 'box', paylist: 'chart', kds: 'chef', hist: 'clock', stats: 'chart', menu: 'fork', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', delivery: 'chef', closing: 'lock', accounting: 'chart', recipes: 'box' }
+const ICONS = { new: 'plate', orders: 'box', paylist: 'chart', kds: 'chef', hist: 'clock', stats: 'chart', menu: 'fork', qr: 'qr', stock: 'box', kstock: 'chef', inventory: 'box', delivery: 'chef', closing: 'lock', accounting: 'chart', recipes: 'box', reset: 'trash' }
 
 // Mode d'affichage : Auto suit la largeur de l'écran ; Téléphone /
 // Tablette / Grand écran forcent la mise en page, quel que soit l'écran
@@ -70,6 +73,8 @@ export default function PosApp({ onBackToMenu }) {
   const onlineOrders = orders.filter(o => o.channel === 'online' && !o.closed)
 
   const logout = async () => {
+    // Sans réseau, impossible de se reconnecter : on garde la session ouverte.
+    if (navigator.onLine === false) return toast('Sans réseau, vous ne pourriez pas vous reconnecter : attendez le Wi-Fi pour vous déconnecter.', 'error')
     // Logo = déconnexion : un tap accidentel ne doit pas fermer la session.
     if (!window.confirm('Se déconnecter et revenir au choix Admin / Serveuse ?')) return
     setBusy(true)
@@ -168,12 +173,12 @@ export default function PosApp({ onBackToMenu }) {
             </button>
             <button type="button" className="rw-hello rw-hello-btn" onClick={logout} disabled={busy} aria-label="Logo Ridwane — retour au choix Admin / Serveuse" title="Retour au choix Admin / Serveuse"><img src="/brand/logo.webp" alt="" width={38} height={38} /><span><small>Bonjour,</small><b>Ridwane</b></span></button>
             <span className="rw-syncwrap flex items-center gap-2">
-              {offlineSince !== null && (
+              {staff?.role === 'serveur' && offlineSince !== null && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● Hors-ligne — données de {snapshotAge(offlineSince).hhmm}
                 </span>
               )}
-              {pendingCount > 0 && (
+              {staff?.role === 'serveur' && pendingCount > 0 && (
                 <span className="rounded-full px-2 py-1 text-xs font-bold" style={{ background: '#fff3d6', color: '#8a5a00', border: '1px solid #e8c552' }}>
                   ● {pendingCount} en attente
                 </span>
@@ -243,6 +248,7 @@ export default function PosApp({ onBackToMenu }) {
             Erreur de lecture : {error}
           </div>
         )}
+        <PendingOps />
         {loading && <p className="mut">Chargement des commandes…</p>}
 
         {/* Nouvelle commande TOUJOURS montée (masquée hors onglet) : le
@@ -269,6 +275,7 @@ export default function PosApp({ onBackToMenu }) {
         {tab === 'closing' && can(staff?.role, 'm') && <ClosingTab ownerPhone="" />}
         {tab === 'accounting' && can(staff?.role, 'a') && <AccountingTab />}
         {tab === 'recipes' && can(staff?.role, 'a') && <RecipesTab />}
+        {tab === 'reset' && can(staff?.role, 'a') && <ResetTab />}
 
         {/* Impression auto EN BAS (Eod, 28/11) : les boutons étaient en haut
             et poussaient les Menus hors de l'écran — le menu doit apparaître

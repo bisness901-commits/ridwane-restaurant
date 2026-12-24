@@ -15,6 +15,7 @@ import { registerOpHandler, sendOfflineOp as dispatchSend } from '@/lib/offline/
 import { applyPaymentOverlays } from '@/lib/offline/overlay'
 import { mergePendingOrders, isLocalOrderId, cancelLocalOrderRefs, paymentDependencyRefs, setLocalItemQtyPayload } from '@/lib/offline/pending-orders'
 import { MUTATION_KINDS, registerMutationHandlers } from '@/lib/offline/mutation-send'
+import { OP_LABEL, probeOps } from '@/lib/offline/ops'
 import { applyMutationOverlay } from '@/lib/offline/overlay-mutations'
 import { isAutoPrintOn, printLocalTicket } from './PrintStation'
 
@@ -251,12 +252,15 @@ export default function PosProvider({ staff, children }) {
   // MUTATION_KINDS (statut, quantité, annulation, dépense, plat…).
   // 'pay_whole' et 'stock_move' ne sont JAMAIS en file (voir rapport).
   const [pendingMutations, setPendingMutations] = useState([])
+  // Opérations de gestion (stock, clôture, livreurs…) : lib/offline/ops.js.
+  const [pendingOps, setPendingOps] = useState([])
   const refreshPending = useCallback(async () => {
     try {
       const all = await listGeneric()
       setPendingOrders(all.filter(e => e.kind === 'order'))
       setPendingPayments(all.filter(e => e.kind === 'payment'))
       setPendingMutations(all.filter(e => MUTATION_KINDS.includes(e.kind)))
+      setPendingOps(all.filter(e => e.kind === 'op'))
     } catch {
       // Erreur IndexedDB (listGeneric lève, il ne renvoie plus []) : on
       // GARDE l'affichage actuel, sinon les commandes hors-ligne
@@ -421,6 +425,7 @@ export default function PosProvider({ staff, children }) {
     if (!sb) return
     let o
     try {
+      if (navigator.onLine === false) throw new Error('Failed to fetch')
       o = await fetchOrders()
     } catch (e) {
       o = { error: e, data: null }
@@ -462,6 +467,9 @@ export default function PosProvider({ staff, children }) {
     // cas de coupure réseau) — on attrape ici pour basculer sur le cache.
     let res
     try {
+      // Hors-ligne déclaré : copie locale tout de suite, sans attendre les
+      // nouveaux essais du client Supabase (plusieurs secondes d'écran vide).
+      if (navigator.onLine === false) throw new Error('Failed to fetch')
       res = await Promise.all([
         fetchOrders(),
         sb.from('menu_items').select('id,name,description,category_slug,price,image_url,is_available,sort_order,client_ref').order('sort_order'),
@@ -898,7 +906,25 @@ export default function PosProvider({ staff, children }) {
   useEffect(() => {
     if (!sb) return
     registerMutationHandlers(registerOpHandler, sb)
-  }, [sb])
+    probeOps(sb)
+    if (navigator.onLine && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({
+        type: 'cache-pos',
+        assets: performance.getEntriesByType('resource').map(r => new URL(r.name)).filter(u => u.origin === location.origin && u.pathname.startsWith('/_next/static/')).map(u => u.pathname)
+      })).catch(() => {})
+    }
+    const onQueued = e => {
+      refreshPending()
+      if (e.detail && navigator.onLine === false) toast('Hors-ligne : ' + (OP_LABEL[e.detail] || 'Opération') + ' gardé, envoi automatique au retour du réseau.')
+    }
+    const onOnline = () => probeOps(sb)
+    window.addEventListener('ridwane:queued', onQueued)
+    window.addEventListener('online', onOnline)
+    return () => {
+      window.removeEventListener('ridwane:queued', onQueued)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [sb, refreshPending])
 
   // Synchro auto de la file : au démarrage, toutes les 30 s et au
   // retour du réseau. Après un envoi, on recharge les commandes pour
@@ -1151,7 +1177,8 @@ export default function PosProvider({ staff, children }) {
       // Mutations hors-ligne en attente d'envoi (Eod, 05/12, phase 3).
       pendingMutations,
       pendingMutationsCount: pendingMutations.length,
-      pendingCount: pendingOrders.length + pendingPayments.length + pendingMutations.length,
+      pendingOps,
+      pendingCount: pendingOrders.length + pendingPayments.length + pendingMutations.length + pendingOps.length,
       // Lectures hors-ligne (Phase 2, 05/12) : heure de la dernière synchro
       // réussie (null = en ligne) ; les composants affichent le bandeau.
       offlineSince,
@@ -1561,24 +1588,23 @@ export default function PosProvider({ staff, children }) {
           sb.rpc('staff_close_order', { p_order: id })
         ),
 
-      purge: async (before) => {
-        const { data, error: err } = await sb.rpc('staff_purge_history', {
-          p_before: before || new Date().toISOString()
-        })
-        if (err) return toast(err.message, 'error')
-        await load()
-        toast((data || 0) + ' commande(s) purgée(s)')
-      },
-
-      /** Effacer TOUT l'historique (Eod, 25/11) : TOUTES les commandes,
-       *  ouvertes ET fermées, avec leurs lignes et paiements (SQL 28,
-       *  staff_wipe_history, admin seulement). C'est le « reset » complet
-       *  du magasin — bouton « Tout effacer » (onglet Historique). */
-      wipeHistory: async () => {
-        const { data, error: err } = await sb.rpc('staff_wipe_history')
-        if (err) return toast(err.message, 'error')
-        await load()
-        toast((data || 0) + ' commande(s) effacée(s)')
+      /** Tout supprimer sauf le menu (admin). La base fait une copie complète
+       *  avant d'effacer (SQL ridwane_2026_12_24_remise_a_neuf_et_hors_ligne). Jamais en file hors-ligne.
+       *  Retour : { backup_id, counts } ou null si refusé. */
+      resetAll: async (word) => {
+        try {
+          const { data, error: err } = await sb.rpc('staff_reset_all', { p_confirm: word })
+          if (err) {
+            const missing = /PGRST202|could not find the function/i.test((err.code || '') + ' ' + (err.message || ''))
+            toast(missing ? 'Fonction pas encore installée dans Supabase : rien n’a été effacé.' : friendlyError(err.message), 'error')
+            return null
+          }
+          await load()
+          return data
+        } catch {
+          toast('Réponse perdue : regardez la liste des commandes avant de recommencer.', 'error')
+          return null
+        }
       },
 
       saveDish: async (dish, id) => {
@@ -1772,7 +1798,7 @@ export default function PosProvider({ staff, children }) {
         )
       }
     }),
-    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated, ordersTruncated, markCancelled, dropQueuedEntries, restoreQueuedEntries]
+    [staff, isAdmin, orders, menu, categories, expenses, serveuses, tables, qrTables, lowStock, loading, error, load, act, actQueued, sb, beep, readyAlerts, dismissReady, sendOfflineOrder, sendOfflineOp, pendingOrders, pendingPayments, pendingMutations, pendingOps, refreshPending, retryPending, abandonPending, offlineSince, expensesTruncated, ordersTruncated, markCancelled, dropQueuedEntries, restoreQueuedEntries]
   )
 
   return <PosCtx.Provider value={api}>{children}</PosCtx.Provider>

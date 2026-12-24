@@ -301,17 +301,8 @@ export default function AccountingTab() {
                   try {
                     const ok = await safeQuery(() => deleteFixedCharge(c.id))
                     if (ok === null) return // erreur déjà signalée par safeQuery
-                    if (ok.length) {
-                      setCharges(cs => cs.filter(x => x.id !== c.id))
-                      toast('Charge fixe supprimée')
-                    } else {
-                      // 0 ligne supprimée (déjà partie sur un autre appareil,
-                      // ou refus RLS) : on resynchronise l'écran sur la base
-                      // au lieu de retirer une charge peut-être encore là.
-                      toast('Charge introuvable en base : liste rechargée', 'error')
-                      const fresh = await safeQuery(listFixedCharges)
-                      if (fresh) setCharges(fresh)
-                    }
+                    setCharges(cs => cs.filter(x => x.id !== c.id))
+                    toast('Charge fixe supprimée')
                   } finally {
                     setDeletingCharge(null)
                   }

@@ -137,7 +137,7 @@ export default function ClosingTab({ ownerPhone = '' }) {
         difference: diff,
         by_staff: staff?.full_name || staff?.role || null,
         note: [closureMarker, note.trim(), floatNum > 0 ? 'Fond de caisse ' + M(floatNum) : '', today.cashExpenses > 0 ? 'Dépenses espèces ' + M(today.cashExpenses) : ''].filter(Boolean).join(' · ')
-      })
+      }, closureMarker)
     )
     setBusy(false)
     if (row) {

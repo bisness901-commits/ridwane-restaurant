@@ -5,10 +5,9 @@ import { M, dt, rest, ticketNo } from '@/lib/config'
 import { toast } from '@/lib/toast'
 import { usePos } from './PosProvider'
 import {
-  addCourier, addZone, listCouriers, listOrderCouriers,
-  listZones, safeQuery, setCourierActive, updateZone
+  addCourier, addZone, assignCourier, listCouriers, listOrderCouriers,
+  listZones, safeQuery, setCourierActive, unassignCourier, updateZone
 } from '@/lib/api/pilier78'
-import { supabaseBrowser } from '@/lib/supabase/browser'
 
 /** Tarif saisi en français : « 12,5 » accepté, vide/négatif/absurde refusé. */
 const parseFee = v => {
@@ -133,18 +132,7 @@ export default function DeliveryTab() {
   const assign = async () => {
     if (!selOrder || !selCourier) return toast('Choisissez une commande et un livreur', 'error')
     setBusy(true)
-    // Réattribution : assigned_at est remis à maintenant (sinon l'ancienne
-    // date restait et faussait « à ramener » / l'ordre de la liste).
-    const ok = await safeQuery(async () => {
-      const { error } = await supabaseBrowser()
-        .from('order_courier')
-        .upsert(
-          { order_id: selOrder, courier_id: selCourier, zone_id: selZone || null, assigned_at: new Date().toISOString() },
-          { onConflict: 'order_id' }
-        )
-      if (error) throw error
-      return true
-    })
+    const ok = await safeQuery(() => assignCourier({ orderId: selOrder, courierId: selCourier, zoneId: selZone }))
     setBusy(false)
     if (ok !== null) {
       toast('Livreur attribué')
@@ -156,11 +144,7 @@ export default function DeliveryTab() {
   /** Retrait d'une attribution (erreur de livreur / commande annulée…). */
   const unassign = async a => {
     if (!window.confirm('Retirer cette attribution de livraison ?')) return
-    const ok = await safeQuery(async () => {
-      const { error } = await supabaseBrowser().from('order_courier').delete().eq('order_id', a.order_id)
-      if (error) throw error
-      return true
-    })
+    const ok = await safeQuery(() => unassignCourier(a.order_id))
     if (ok !== null) {
       toast('Attribution retirée')
       load()

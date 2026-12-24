@@ -6,7 +6,7 @@
    - le reste (GET)       : réseau d'abord + copie en cache
    Les appels Supabase (autre origine) ne sont JAMAIS mis en cache. */
 
-const VERSION = 'ridwane-offline-v10'
+const VERSION = 'ridwane-offline-v11'
 const MAX_ENTRIES = 320
 const SHELL = [
   '/',
@@ -66,6 +66,21 @@ const MENU_PHOTOS = [
 // best-effort : un échec ne bloque pas la mise à jour.
 const CRITICAL_SHELL = ['/', '/login', '/pos', '/offline.html']
 
+/** Met une page en cache avec les fichiers JS/CSS qu'elle charge.
+ *  Une réponse issue d'une redirection (/pos -> /login sans session) est
+ *  recopiée : telle quelle, le navigateur refuse de l'afficher hors-ligne. */
+async function cachePage(cache, url, extra = []) {
+  const res = await fetch(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  const html = await res.text()
+  await cache.put(url, new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+  const assets = new Set([...(html.match(/\/_next\/static\/[^"'\\\s)]+\.(?:js|css|woff2)/g) || []), ...extra])
+  await Promise.all([...assets].map(async a => {
+    if (!(await cache.match(a))) await cache.add(a).catch(() => {})
+  }))
+  return !res.redirected
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     (async () => {
@@ -75,7 +90,8 @@ self.addEventListener('install', event => {
       const results = await Promise.all(
         [...SHELL, ...MENU_PHOTOS].map(async url => {
           try {
-            await cache.add(new Request(url, { cache: 'reload' }))
+            if (CRITICAL_SHELL.includes(url)) await cachePage(cache, url)
+            else await cache.add(new Request(url, { cache: 'reload' }))
             return true
           } catch {
             return false
@@ -146,6 +162,11 @@ async function trimCache() {
 self.addEventListener('message', event => {
   if (event.data === 'skip-waiting') self.skipWaiting()
   if (event.data === 'trim-cache') event.waitUntil(trimCache())
+  // Équipe connectée : garder SON écran /pos pour une réouverture sans réseau
+  // (la connexion change de page sans navigation, donc rien n'était gardé).
+  if (event.data?.type === 'cache-pos') {
+    event.waitUntil(caches.open(VERSION).then(c => cachePage(c, '/pos', event.data.assets || [])).catch(() => {}))
+  }
 })
 
 // Trim périodique : activate ne suffit pas (un Primax peut rester des

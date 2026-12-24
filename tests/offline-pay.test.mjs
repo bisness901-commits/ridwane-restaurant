@@ -473,7 +473,7 @@ test('dispatch : routage par kind + registerOpHandler pour les phases suivantes'
 })
 
 test('KINDS : toute la liste prévue (phases 1 à 3)', async () => {
-  assert.deepEqual(KINDS, ['order', 'payment', 'stock_move', 'status', 'item_qty', 'cancel_order', 'expense', 'expense_delete', 'dish_save', 'dish_toggle', 'dish_delete', 'close_order', 'move_order', 'reassign_order', 'set_note', 'pay_whole'])
+  assert.deepEqual(KINDS, ['order', 'payment', 'stock_move', 'status', 'item_qty', 'cancel_order', 'expense', 'expense_delete', 'dish_save', 'dish_toggle', 'dish_delete', 'close_order', 'move_order', 'reassign_order', 'set_note', 'pay_whole', 'op'])
 })
 
 test('UI « Paiements en attente » : section, conflit, abandon, liste défilante', async () => {

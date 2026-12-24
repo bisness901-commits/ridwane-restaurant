@@ -327,11 +327,18 @@ function loadSw({ failAdds = new Set() } = {}) {
   }
   // Dans un SW, Request accepte les URL relatives ; Node non : on émule.
   class SwRequest {
-    constructor(url) { this.url = new URL(url, 'http://ridwane.test').href }
+    constructor(url, init) { this.url = new URL(url, 'http://ridwane.test').href; this.cache = init?.cache }
   }
   const sandbox = {
     self, caches, Request: SwRequest, Response, URL, console, setTimeout, clearTimeout,
-    fetch: async () => { throw new Error('offline') }
+    // Précache des pages (cache: 'reload') : servi ; le reste est hors-ligne.
+    fetch: async req => {
+      const p = pathOf(req)
+      if (req?.cache !== 'reload' || failAdds.has(p)) throw new Error('offline')
+      const res = new Response('<script src="/_next/static/app.js"></script>', { status: 200 })
+      Object.defineProperty(res, 'redirected', { value: p === '/pos' })
+      return res
+    }
   }
   vm.runInNewContext(src, sandbox)
   const fire = type => {
@@ -358,6 +365,9 @@ test('sw.js : échec best-effort (photo) n’empêche pas l’installation', asy
   for (const p of ['/', '/login', '/pos', '/offline.html']) {
     assert.ok(cache.entries.has(p), 'shell critique précaché : ' + p)
   }
+  // Redirection recopiée (sinon le navigateur refuse la page hors-ligne) + JS de la page.
+  assert.equal(cache.entries.get('/pos').redirected, false)
+  assert.ok(cache.entries.has('/_next/static/app.js'))
 })
 
 test('sw.js : activate ne supprime l’ancien cache que si le shell est complet', async () => {

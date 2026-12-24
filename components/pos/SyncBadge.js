@@ -3,7 +3,7 @@
  *
  * Petit composant à placer dans le header du POS (PosApp) :
  *   - "● Synchronisé" (vert) quand on est en ligne et qu'il n'y a rien en attente
- *   - "● Hors-ligne — Sauvegardé sur le PC" (orange) quand on est hors-ligne
+ *   - "● Hors-ligne — Sauvegardé ici" (orange) quand on est hors-ligne
  *     ou qu'il reste des opérations en file d'attente
  *
  * Les boutons « Choisir le dossier » et « Sauvegarder maintenant » ont été
@@ -53,7 +53,7 @@ export default function SyncBadge({ online, pendingCount = 0, offlineSince = nul
         title={synced ? 'En ligne, rien en attente' : pending + ' opération(s) en attente d’envoi'}
       >
         <span aria-hidden="true">●</span>
-        {synced ? <span className="rw-sync-txt">Synchronisé</span> : offlineSince !== null ? 'Hors-ligne — données de ' + snapshotAge(offlineSince).hhmm : 'Hors-ligne — Sauvegardé sur le PC'}
+        {synced ? <span className="rw-sync-txt">Synchronisé</span> : offlineSince !== null ? 'Hors-ligne — données de ' + snapshotAge(offlineSince).hhmm : 'Hors-ligne — Sauvegardé ici'}
         {!synced && pending > 0 ? ` (${pending} en attente)` : ''}
       </span>
     </span>

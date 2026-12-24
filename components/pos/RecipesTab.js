@@ -7,7 +7,7 @@ import { usePos } from './PosProvider'
 import { listStock } from '@/lib/api/stock'
 import {
   RECIPE_UNITS, addIngredient, listIngredients, listRecipeOptions,
-  listRecipes, safeQuery, saveRecipe, updateIngredient
+  listRecipes, safeQuery, saveRecipe, setIngredientStock
 } from '@/lib/api/pilier78'
 
 const fq = n => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
@@ -349,7 +349,7 @@ export default function RecipesTab() {
                     const v = window.prompt(`Nouveau stock pour « ${g.name} » (${g.unit}) ?`, String(g.stock_qty))
                     const nv = Number(String(v ?? '').trim().replace(',', '.'))
                     if (v === null || !(nv >= 0)) return
-                    safeQuery(() => updateIngredient(g.id, { stock_qty: nv })).then(r => r !== null && load())
+                    safeQuery(() => setIngredientStock(g.id, nv)).then(r => r !== null && load())
                   }}>Stock</button>
                 </div>
               ))}

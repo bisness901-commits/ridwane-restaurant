@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/Icon'
 import { BRAND, M, TZ_NOUAKCHOTT, countedOrders, dt, hm, serviceDayKey, ticketNo } from '@/lib/config'
+import { readList } from '@/lib/offline/ops'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 import { usePos } from './PosProvider'
 import { OrderLines, Dialog } from './OrdersTab'
@@ -11,7 +12,7 @@ import { OrderLines, Dialog } from './OrdersTab'
 const byName = o => o.by || 'Client'
 
 export default function HistoryTab() {
-  const { orders, isAdmin, purge, wipeHistory, tables } = usePos()
+  const { orders, isAdmin, tables } = usePos()
   const [todayOnly, setTodayOnly] = useState(true)
   const [ticket, setTicket] = useState(null)
   const [who, setWho] = useState('Toutes')
@@ -20,15 +21,11 @@ export default function HistoryTab() {
   // Liste des serveuses (comptes Serveur) : pour le filtre et les cartes
   // « Par serveuse », même celles sans ticket sur la période.
   useEffect(() => {
-    const sb = supabaseBrowser()
-    sb.from('staff')
-      .select('full_name')
-      .eq('role', 'serveur')
-      .eq('is_active', true)
-      .order('full_name')
-      .then(({ data }) => {
-        if (data) setServeuses(data.map(s => s.full_name))
-      })
+    readList('serveuses', () =>
+      supabaseBrowser().from('staff').select('full_name').eq('role', 'serveur').eq('is_active', true).order('full_name')
+        .then(({ data, error }) => { if (error) throw error; return data })
+    )
+      .then(rows => setServeuses(rows.map(s => s.full_name)))
       .catch(() => {})
   }, [])
 
