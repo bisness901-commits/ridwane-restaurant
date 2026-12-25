@@ -245,9 +245,9 @@ export default function MenuTab() {
 
       <div className="space-y-2">
         {menu.map(m => (
-          <div key={m.id} className="row">
+          <div key={m.id} className="row flex-wrap">
             <div
-              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg"
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg"
               style={{ background: 'rgba(255,255,255,.08)' }}
             >
               {safeImg(m.img) ? (
@@ -266,21 +266,24 @@ export default function MenuTab() {
                 {!m.on ? ' · masqué' : ''}
               </div>
             </div>
-            <button className="btn sm" onClick={() => edit(m)}>
-              Modifier
-            </button>
-            <button className="btn sm" onClick={() => toggleDish(m)}>
-              {m.on ? 'Masquer' : 'Afficher'}
-            </button>
-            <button
-              className="btn sm red"
-              onClick={() => {
-                if (confirm('Supprimer ' + m.name + ' ?')) deleteDish(m.id)
-              }}
-              aria-label={'Supprimer ' + m.name}
-            >
-              <Icon name="trash" size={14} />
-            </button>
+            {/* Téléphone : boutons sous le nom, sinon ils écrasent le nom du plat. */}
+            <div className="flex w-full items-center gap-[0.7rem] sm:w-auto">
+              <button className="btn sm flex-1 sm:flex-none" onClick={() => edit(m)}>
+                Modifier
+              </button>
+              <button className="btn sm flex-1 sm:flex-none" onClick={() => toggleDish(m)}>
+                {m.on ? 'Masquer' : 'Afficher'}
+              </button>
+              <button
+                className="btn sm red"
+                onClick={() => {
+                  if (confirm('Supprimer ' + m.name + ' ?')) deleteDish(m.id)
+                }}
+                aria-label={'Supprimer ' + m.name}
+              >
+                <Icon name="trash" size={14} />
+              </button>
+            </div>
           </div>
         ))}
       </div>
